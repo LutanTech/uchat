@@ -41,3 +41,15 @@ Socket.IO authenticates using the session cookie. Clients receive `message:new` 
 
 **Encryption status:** the server stores opaque ciphertext and nonce values, but this release does not yet provide a client side encryption implementation, key exchange, device key storage, or verified end to end encryption. Do not send plaintext in the ciphertext field. The browser encryption layer must be implemented before treating private messaging as end to end encrypted.
 
+## Browser chat and encryption prototype
+
+The signed in interface supports public name search, one to one conversations, message history, live message delivery, and read receipts. The browser creates a 3072 bit RSA OAEP device key and stores the non extractable private key in IndexedDB. A random AES 256 GCM conversation key is generated in the browser and wrapped separately for each member. Message bodies are encrypted with AES GCM before the API receives them.
+
+Encryption API routes:
+- `PUT /api/keys/me` registers the browser public key once.
+- `GET /api/keys/:publicName` retrieves a contact's public key.
+- `GET /api/conversations/:id/key-envelope` retrieves the signed in member's wrapped conversation key.
+- `PUT /api/conversations/:id/key-envelopes` initializes both member envelopes exactly once.
+
+**Important limitations:** this is an early encryption prototype, not a reviewed cryptographic protocol. Public keys are served by the same server and fingerprints are not verified automatically. A malicious server could substitute keys. Users should compare the displayed fingerprint with the contact through a separate trusted channel. The implementation supports one browser device per account; clearing browser data or changing devices can permanently lose access to existing conversation keys. There is no recovery, multi device sync, forward secrecy, key rotation, attachment encryption, or independent security audit. Use HTTPS in deployment and do not treat this prototype as suitable for highly sensitive conversations.
+
