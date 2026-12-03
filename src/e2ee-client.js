@@ -233,7 +233,7 @@ export async function createUChatE2EE(userId,socket,onMessage){
             storage=await indexedDbStore()
             const relay=new UChatRelay(userId,socket)
             const deviceId=await relay.registerDevice(userId,{deviceType:"web"})
-            const client=await createSignalProtocolClient({identity:{userId,deviceId},adapters:{storage,relay}})
+            const client=await createSignalProtocolClient({identity:{userId,deviceId},adapters:{storage,relay},protocol:{postQuantum:"required",braid:"required"}})
             if(onMessage)client.registerHook("onMessageDecrypted",onMessage)
             await client.syncToServer()
             const hold=new Promise(resolve=>{release=resolve})
