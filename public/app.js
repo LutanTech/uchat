@@ -1,6 +1,6 @@
 const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
-let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),activeSafetyNumber=null
+let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),activeSafetyNumber=null,identityComparePending=null
 const encoder=new TextEncoder(),decoder=new TextDecoder()
 const b64=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
 const unb64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
@@ -88,27 +88,45 @@ async function encryptMessage(text){const iv=crypto.getRandomValues(new Uint8Arr
 async function decryptMessage(message){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(message.nonce)},activeAesKey,unb64(message.ciphertext));return decoder.decode(clear)}catch{return "[Unable to decrypt this message]"}}
 function renderMessages(){const el=$("#messages");messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0));el.innerHTML=messages.map(m=>'<article class="message '+(m.is_mine?"mine":"")+'">'+escapeHTML(m.body)+'<time>'+new Date((m.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(m.is_mine?(m.read_at?" · Read":m.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>').join("");el.scrollTop=el.scrollHeight}
 async function refreshSafetyNumber(){
-    activeSafetyNumber=null
-    const button=$("#verifyIdentity")
-    button.hidden=true
-    if(!signalClient||!activeRecipientProtocolId){$("#keyFingerprint").textContent="Signal Protocol active. Identity not yet verified.";return}
+    if(!signalClient||!activeRecipientProtocolId){$("#keyFingerprint").textContent="Secure identity exchange is waiting for a Signal session.";return}
     try{
         activeSafetyNumber=await signalClient.verify(activeRecipientProtocolId)
-        $("#keyFingerprint").textContent=(activeSafetyNumber.trustState==="VERIFIED"?"Identity verified. ":"Safety number: ")+activeSafetyNumber.numeric
-        button.hidden=activeSafetyNumber.trustState==="VERIFIED"
-        button.textContent="I compared this code with my contact"
-    }catch(error){
-        $("#keyFingerprint").textContent="Identity verification becomes available after a secure session is established."
-    }
+        if(activeSafetyNumber.trustState==="VERIFIED"){ $("#keyFingerprint").textContent="Identity verified automatically.";return }
+        if(!socket?.connected){$("#keyFingerprint").textContent="Waiting for the other device to connect for automatic identity comparison.";return}
+        if(identityComparePending)return
+        identityComparePending=crypto.randomUUID()
+        $("#keyFingerprint").textContent="Comparing identity keys with the other device…"
+        socket.emit("identity:compare",{conversationId:activeConversation,targetProtocolId:activeRecipientProtocolId,numeric:activeSafetyNumber.numeric,requestId:identityComparePending},result=>{
+            if(result?.error){identityComparePending=null;$("#keyFingerprint").textContent="Identity comparison could not start.";console.warn("[UChat] Identity comparison:",result.error)}
+        })
+    }catch(error){$("#keyFingerprint").textContent="Identity comparison starts after the first secure message establishes a session."}
 }
-async function openConversation(id,recipient,protocolId){if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation);activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;activeAesKey=null;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#keyFingerprint").textContent=signalClient?"Signal Protocol active. Identity not yet verified.":"Signal Protocol unavailable";$("#verifyIdentity").hidden=true;$("#messages").innerHTML='<div class="empty">Loading conversation…</div>';await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber();if(device){try{activeAesKey=await getConversationKey(id,recipient);const data=await api("/api/conversations/"+id+"/messages");messages=await Promise.all(data.messages.map(async message=>({...message,body:await decryptMessage(message)})))}catch(error){console.warn("[UChat] Legacy history unavailable:",error.message)}}try{const local=await window.UChatE2EE.loadAppMessages(id);for(const item of local)if(!messages.some(message=>message.id===item.messageId))messages.push({...item,id:item.messageId})}catch(error){console.warn("[UChat] Local history unavailable:",error.message)}renderMessages()}
+async function receiveIdentityCompareRequest(data){
+    if(!signalClient||!data||typeof data.senderProtocolId!=="string")return
+    try{
+        const local=await signalClient.verify(data.senderProtocolId),matched=local.numeric===data.numeric
+        if(matched)await signalClient.confirmSafetyNumber(local.confirmation)
+        socket.emit("identity:compare:result",{conversationId:data.conversationId,targetProtocolId:data.senderProtocolId,requestId:data.requestId,matched})
+    }catch(error){socket.emit("identity:compare:result",{conversationId:data.conversationId,targetProtocolId:data.senderProtocolId,requestId:data.requestId,matched:false})}
+}
+async function receiveIdentityCompareResult(data){
+    if(!data||data.requestId!==identityComparePending)return
+    identityComparePending=null
+    if(!data.matched){$("#keyFingerprint").textContent="IDENTITY MISMATCH. Messaging is blocked.";$("#messageInput").disabled=true;$("#messageForm button").disabled=true;return}
+    try{
+        await signalClient.confirmSafetyNumber(activeSafetyNumber.confirmation)
+        $("#keyFingerprint").textContent="Identity keys match on both devices."
+        $("#messageInput").disabled=false
+        $("#messageForm button").disabled=false
+    }catch(error){$("#keyFingerprint").textContent="Identity confirmation failed. Messaging is blocked."}
+}
+async function openConversation(id,recipient,protocolId){if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation);activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;activeAesKey=null;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#keyFingerprint").textContent=signalClient?"Signal Protocol active. Identity not yet verified.":"Signal Protocol unavailable";$("#messages").innerHTML='<div class="empty">Loading conversation…</div>';await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber();if(device){try{activeAesKey=await getConversationKey(id,recipient);const data=await api("/api/conversations/"+id+"/messages");messages=await Promise.all(data.messages.map(async message=>({...message,body:await decryptMessage(message)})))}catch(error){console.warn("[UChat] Legacy history unavailable:",error.message)}}try{const local=await window.UChatE2EE.loadAppMessages(id);for(const item of local)if(!messages.some(message=>message.id===item.messageId))messages.push({...item,id:item.messageId})}catch(error){console.warn("[UChat] Local history unavailable:",error.message)}renderMessages()}
 async function receiveMessage(message){if(!message.is_mine)api("/api/conversations/"+message.conversation_id+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"delivered"})}).catch(()=>{});loadConversations().catch(()=>{});if(message.conversation_id!==activeConversation)return;const body=await decryptMessage(message);if(!messages.some(item=>item.id===message.id)){messages.push({...message,body});renderMessages()}if(!message.is_mine)api("/api/conversations/"+activeConversation+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"read"})}).catch(()=>{})}
-function connectSocket(){if(socket)socket.disconnect();if(!window.io)return;socket=io();socket.on("message:new",receiveMessage);socket.on("connect",()=>{if(activeConversation)socket.emit("conversation:join",activeConversation)});socket.on("message:receipt",receipt=>{if(receipt.conversationId!==activeConversation)return;messages=messages.map(message=>receipt.messageIds.includes(message.id)?{...message,delivered_at:receipt.status==="delivered"?receipt.at:message.delivered_at,read_at:receipt.status==="read"?receipt.at:message.read_at}:message);renderMessages()});socket.on("connect_error",()=>console.warn("[UChat] Realtime connection unavailable."));socket.on("wall:post",loadPosts);socket.on("wall:delete",loadPosts)}
+function connectSocket(){if(socket)socket.disconnect();if(!window.io)return;socket=io();socket.on("message:new",receiveMessage);socket.on("identity:compare:request",receiveIdentityCompareRequest);socket.on("identity:compare:result",receiveIdentityCompareResult);socket.on("connect",()=>{if(activeConversation)socket.emit("conversation:join",activeConversation)});socket.on("message:receipt",receipt=>{if(receipt.conversationId!==activeConversation)return;messages=messages.map(message=>receipt.messageIds.includes(message.id)?{...message,delivered_at:receipt.status==="delivered"?receipt.at:message.delivered_at,read_at:receipt.status==="read"?receipt.at:message.read_at}:message);renderMessages()});socket.on("connect_error",()=>console.warn("[UChat] Realtime connection unavailable."));socket.on("wall:post",loadPosts);socket.on("wall:delete",loadPosts)}
 $("#openAuth").addEventListener("click",()=>{setMode("login");dialog.showModal()})
 $("#closeAuth").addEventListener("click",()=>dialog.close())
 $("#switchAuth").addEventListener("click",()=>setMode(mode==="login"?"register":"login"))
 authForm.addEventListener("submit",async event=>{event.preventDefault();$("#authError").textContent="";const button=$("#authSubmit");button.disabled=true;try{const data=await api(mode==="login"?"/api/login":"/api/register",{method:"POST",body:JSON.stringify({username:$("#username").value,password:$("#password").value})});setUser(data.user);dialog.close();authForm.reset();await loadPosts();try{await setupDevice()}catch(error){console.warn("[UChat] Legacy key unavailable:",error.message)}connectSocket();try{await setupSignal()}catch(error){toast("Encrypted messaging could not start: "+error.message)}toast("Welcome to UChat.")}catch(error){$("#authError").textContent=error.message}finally{button.disabled=false}})
-$("#verifyIdentity").addEventListener("click",async()=>{if(!activeSafetyNumber||!signalClient)return;const button=$("#verifyIdentity");button.disabled=true;try{await signalClient.confirmSafetyNumber(activeSafetyNumber.confirmation);activeSafetyNumber={...activeSafetyNumber,trustState:"VERIFIED"};$("#keyFingerprint").textContent="Identity verified. Safety number: "+activeSafetyNumber.numeric;button.hidden=true;toast("Contact identity verified.")}catch(error){toast("Verification failed: "+error.message)}finally{button.disabled=false}})
 $("#logout").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST",body:"{}"});if(socket)socket.disconnect();await signalClose?.();signalClose=null;signalClient=null;setUser(null);activeConversation=null;activeRecipientProtocolId=null;activeAesKey=null;await loadPosts();toast("Signed out.")}catch(error){toast(error.message)}})
 postForm.addEventListener("submit",async event=>{event.preventDefault();const body=$("#postBody").value.trim();if(!body)return;const button=postForm.querySelector("button");button.disabled=true;try{await api("/api/posts",{method:"POST",body:JSON.stringify({body})});$("#postBody").value="";await loadPosts();toast("Your post is live for 24 hours.")}catch(error){toast(error.message)}finally{button.disabled=false}})
 postsEl.addEventListener("click",async event=>{const button=event.target.closest("[data-delete]");if(!button)return;try{await api("/api/posts/"+button.dataset.delete,{method:"DELETE"});await loadPosts();toast("Post deleted.")}catch(error){toast(error.message)}})
