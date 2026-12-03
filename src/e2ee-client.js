@@ -24,13 +24,16 @@ function idbRequest(request){
     })
 }
 async function appEncryptionKey(db){
-    const tx=db.transaction("keys","readonly")
-    let key=await idbRequest(tx.objectStore("keys").get("message-key"))
-    if(key)return key
-    key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"])
-    const write=db.transaction("keys","readwrite")
-    await idbRequest(write.objectStore("keys").put(key,"message-key"))
-    return key
+    if(!navigator.locks)throw new Error("This browser lacks the required cross tab encryption lock.")
+    return navigator.locks.request("uchat-e2ee-app-key",async()=>{
+        const tx=db.transaction("keys","readonly")
+        let key=await idbRequest(tx.objectStore("keys").get("message-key"))
+        if(key)return key
+        key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"])
+        const write=db.transaction("keys","readwrite")
+        await idbRequest(write.objectStore("keys").put(key,"message-key"))
+        return key
+    })
 }
 export async function saveAppMessage(message){
     const normalized={messageId:message.messageId||crypto.randomUUID(),conversationId:message.conversationId,senderId:message.senderId,senderDeviceId:message.senderDeviceId||null,body:typeof message.content==="string"?message.content:typeof message.content?.body==="string"?message.content.body:JSON.stringify(message.content),receivedAt:message.receivedAt||Date.now()}
@@ -205,9 +208,28 @@ class UChatRelay{
 
 export async function createUChatE2EE(userId,socket,onMessage){
     if(!userId)throw new Error("The account protocol identity is missing.")
-    const storage=await indexedDbStore()
-    const relay=new UChatRelay(userId,socket)
-    const client=await createSignalProtocolClient({identity:{userId},adapters:{storage,relay}})
-    if(onMessage)client.registerHook("onMessageDecrypted",onMessage)
-    return {client,relay,storage}
+    if(!navigator.locks)throw new Error("This browser lacks the required cross tab encryption lock.")
+    let release
+    let resolveReady,rejectReady
+    const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
+    const held=navigator.locks.request("uchat-e2ee-protocol-state",{ifAvailable:true},async lock=>{
+        if(!lock){rejectReady(new Error("UChat encryption is already active in another tab. Close that tab and retry."));return}
+        let storage
+        try{
+            storage=await indexedDbStore()
+            const relay=new UChatRelay(userId,socket)
+            const client=await createSignalProtocolClient({identity:{userId},adapters:{storage,relay}})
+            if(onMessage)client.registerHook("onMessageDecrypted",onMessage)
+            await client.syncToServer()
+            const hold=new Promise(resolve=>{release=resolve})
+            resolveReady({client,relay,storage,close:()=>release?.()})
+            await hold
+            await storage.close?.()
+        }catch(error){
+            await storage?.close?.().catch?.(()=>{})
+            rejectReady(error)
+        }
+    })
+    held.catch(error=>rejectReady(error))
+    return ready
 }
