@@ -2,6 +2,58 @@ import {createSignalProtocolClient} from "@open-e2ee/signal-protocol-sdk"
 import {indexedDbStore} from "@open-e2ee/signal-protocol-sdk/local/store/web"
 
 const encoder=new TextEncoder()
+function openAppDatabase(){
+    return new Promise((resolve,reject)=>{
+        const request=indexedDB.open("uchat-e2ee-app",1)
+        request.onupgradeneeded=()=>{
+            const db=request.result
+            if(!db.objectStoreNames.contains("messages")){
+                const store=db.createObjectStore("messages",{keyPath:"messageId"})
+                store.createIndex("conversationId","conversationId")
+            }
+            if(!db.objectStoreNames.contains("keys"))db.createObjectStore("keys")
+        }
+        request.onsuccess=()=>resolve(request.result)
+        request.onerror=()=>reject(request.error)
+    })
+}
+function idbRequest(request){
+    return new Promise((resolve,reject)=>{
+        request.onsuccess=()=>resolve(request.result)
+        request.onerror=()=>reject(request.error)
+    })
+}
+async function appEncryptionKey(db){
+    const tx=db.transaction("keys","readonly")
+    let key=await idbRequest(tx.objectStore("keys").get("message-key"))
+    if(key)return key
+    key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"])
+    const write=db.transaction("keys","readwrite")
+    await idbRequest(write.objectStore("keys").put(key,"message-key"))
+    return key
+}
+export async function saveAppMessage(message){
+    const normalized={messageId:message.messageId||crypto.randomUUID(),conversationId:message.conversationId,senderId:message.senderId,senderDeviceId:message.senderDeviceId||null,body:typeof message.content==="string"?message.content:typeof message.content?.body==="string"?message.content.body:JSON.stringify(message.content),receivedAt:message.receivedAt||Date.now()}
+    if(!normalized.conversationId||!normalized.senderId||!normalized.body)return normalized
+    const db=await openAppDatabase(),key=await appEncryptionKey(db),iv=crypto.getRandomValues(new Uint8Array(12))
+    const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,encoder.encode(JSON.stringify(normalized)))
+    const record={messageId:normalized.messageId,conversationId:normalized.conversationId,receivedAt:normalized.receivedAt,iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(ciphertext))}
+    const tx=db.transaction("messages","readwrite")
+    await idbRequest(tx.objectStore("messages").put(record))
+    return normalized
+}
+export async function loadAppMessages(conversationId){
+    const db=await openAppDatabase(),key=await appEncryptionKey(db),tx=db.transaction("messages","readonly")
+    const records=await idbRequest(tx.objectStore("messages").index("conversationId").getAll(conversationId))
+    const messages=[]
+    for(const record of records){
+        try{
+            const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(base64ToBuffer(record.iv))},key,base64ToBuffer(record.ciphertext))
+            messages.push(JSON.parse(new TextDecoder().decode(clear)))
+        }catch(error){console.warn("[UChat E2EE] A local message could not be opened:",error)}
+    }
+    return messages.sort((a,b)=>a.receivedAt-b.receivedAt)
+}
 const bytesToBase64=value=>{
     if(typeof value==="string")return value
     const bytes=value instanceof Uint8Array?value:new Uint8Array(value)
