@@ -4,10 +4,12 @@
   "private": true,
   "main": "index.js",
   "scripts": {
-    "start": "node index.js"
+    "start": "node index.js",
+    "build": "esbuild src/e2ee-client.js --bundle --format=iife --global-name=UChatE2EE --outfile=public/e2ee.js --platform=browser --target=es2022",
+    "postinstall": "npm run build"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18.0"
   },
   "dependencies": {
     "argon2": "^0.44.0",
@@ -16,6 +18,9 @@
     "express-rate-limit": "^8.1.0",
     "helmet": "^8.1.0",
     "socket.io": "^4.8.1",
-    "sqlite3": "^5.1.7"
+    "sqlite3": "^5.1.7",
+    "@open-e2ee/signal-protocol-sdk": "15.0.0",
+    "idb": "^8.0.3",
+    "esbuild": "^0.27.0"
   }
 }
