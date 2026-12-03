@@ -12,7 +12,7 @@ const {createMessagingRouter,attachMessagingSockets}=require("./lib/messaging")
 
 const app=express()
 const server=http.createServer(app)
-const io=new Server(server)
+const io=new Server(server,{maxHttpBufferSize:64*1024,perMessageDeflate:false})
 const PORT=Number(process.env.PORT)||3000
 const COOKIE_NAME="uchat_session"
 const SESSION_DAYS=30
@@ -32,11 +32,11 @@ function validUsername(value){return typeof value==="string"&&/^[A-Za-z0-9_]{3,2
 function validPassword(value){return typeof value==="string"&&value.length>=10&&value.length<=128}
 function sameOrigin(req,res,next){
     const origin=req.get("origin")
-    if(origin){
-        try{
-            if(new URL(origin).host!==req.get("host"))return res.status(403).json({error:"Invalid request origin."})
-        }catch{return res.status(403).json({error:"Invalid request origin."})}
-    }
+    if(!origin)return res.status(403).json({error:"An approved request origin is required."})
+    try{
+        const expected=process.env.APP_ORIGIN?new URL(process.env.APP_ORIGIN).origin:req.protocol+"://"+req.get("host")
+        if(new URL(origin).origin!==expected)return res.status(403).json({error:"Invalid request origin."})
+    }catch{return res.status(403).json({error:"Invalid request origin."})}
     next()
 }
 function setSessionCookie(res,token){
@@ -103,11 +103,6 @@ app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
         if(!user)return res.status(401).json({error:"Invalid username or password."})
         let valid=false
         if(user.password.startsWith("$argon2"))valid=await argon2.verify(user.password,password)
-        else if(user.password===password){
-            const upgraded=await argon2.hash(password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
-            await run("UPDATE users SET password=? WHERE id=?",[upgraded,user.id])
-            valid=true
-        }
         if(!valid)return res.status(401).json({error:"Invalid username or password."})
         await run("DELETE FROM sessions WHERE user_id=? AND expires_at<=?",[user.id,Math.floor(Date.now()/1000)])
         await issueSession(user.id,res)
@@ -120,6 +115,7 @@ app.post("/api/logout",sameOrigin,async(req,res,next)=>{
     try{
         const token=req.cookies?.[COOKIE_NAME]
         if(token)await run("DELETE FROM sessions WHERE token_hash=?",[hashToken(token)])
+        if(req.user?.user_id)io.in("user:"+req.user.user_id).disconnectSockets(true)
         res.clearCookie(COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/"})
         res.json({success:true})
     }catch(error){next(error)}
@@ -163,8 +159,17 @@ app.use((error,req,res,next)=>{
     res.status(500).json({error:"Something went wrong. Please try again."})
 })
 
+async function migrateLegacyPasswords(){
+    const users=await all("SELECT id,password FROM users")
+    for(const user of users){
+        if(user.password.startsWith("$argon2"))continue
+        const upgraded=await argon2.hash(user.password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
+        await run("UPDATE users SET password=? WHERE id=?",[upgraded,user.id])
+    }
+}
 async function start(){
     await initializeDatabase()
+    await migrateLegacyPasswords()
     attachMessagingSockets(io)
     server.listen(PORT,()=>console.log("[UChat] Listening on port "+PORT))
 }
