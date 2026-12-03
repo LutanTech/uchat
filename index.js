@@ -23,7 +23,7 @@ const postLimit=rateLimit({windowMs:60*1000,limit:8,standardHeaders:"draft-8",le
 app.disable("x-powered-by")
 app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
 app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'"],"style-src":["'self'"],"img-src":["'self'","data:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
-app.use(express.json({limit:"32kb"}))
+app.use(express.json({limit:"512kb"}))
 app.use(express.urlencoded({extended:false,limit:"16kb"}))
 app.use(express.static(path.join(__dirname,"public"),{index:false,fallthrough:true}))
 
