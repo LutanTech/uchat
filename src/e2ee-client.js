@@ -210,6 +210,16 @@ class UChatRelay{
 export async function createUChatE2EE(userId,socket,onMessage){
     if(!userId)throw new Error("The account protocol identity is missing.")
     if(!navigator.locks)throw new Error("This browser lacks the required cross tab encryption lock.")
+    const appDb=await openAppDatabase()
+    await navigator.locks.request("uchat-e2ee-account-binding",async()=>{
+        const tx=appDb.transaction("keys","readonly")
+        const bound=await idbRequest(tx.objectStore("keys").get("account-id"))
+        if(bound&&bound!==userId)throw new Error("This browser's Signal keys belong to another UChat account. Use the original account on this browser; do not clear its encryption storage.")
+        if(!bound){
+            const write=appDb.transaction("keys","readwrite")
+            await idbRequest(write.objectStore("keys").put(userId,"account-id"))
+        }
+    })
     let release
     let resolveReady,rejectReady
     const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
