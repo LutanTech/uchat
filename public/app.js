@@ -45,7 +45,19 @@ async function setupSignal(){
         console.debug("[UChat][E2EE] Decrypted incoming envelope",{senderId:message?.senderId,messageId:message?.messageId})
         let payload
         try{payload=typeof message.content==="string"?JSON.parse(message.content):message.content}catch(error){logError("incoming-payload-parse",error,{messageId:message?.messageId});return}
-        if(!payload||typeof payload.body!=="string"||typeof payload.conversationId!=="string"||conversationPeers.get(payload.conversationId)!==message.senderId)return
+        if(!payload||typeof payload.body!=="string"||typeof payload.conversationId!=="string"){
+            console.warn("[UChat][E2EE] Decrypted message has an invalid application payload",{messageId:message?.messageId,contentType:typeof message?.content,hasBody:typeof payload?.body==="string",conversationId:payload?.conversationId||null})
+            return
+        }
+        let expectedSender=conversationPeers.get(payload.conversationId)
+        if(!expectedSender){
+            try{await loadConversations();expectedSender=conversationPeers.get(payload.conversationId)}
+            catch(error){logError("incoming-conversation-refresh",error,{conversationId:payload.conversationId,messageId:message?.messageId});return}
+        }
+        if(expectedSender!==message.senderId){
+            console.warn("[UChat][E2EE] Decrypted message rejected by conversation membership check",{messageId:message?.messageId,conversationId:payload.conversationId,senderId:message?.senderId,expectedSender:expectedSender||null})
+            return
+        }
         let saved
         try{saved=await window.UChatE2EE.saveAppMessage({...message,conversationId:payload.conversationId,content:payload,is_mine:false})}catch(error){logError("incoming-local-save",error,{messageId:message?.messageId,conversationId:payload.conversationId});throw error}
         if(activeConversation===saved.conversationId&&!messages.some(item=>item.id===saved.messageId)){
