@@ -63,7 +63,7 @@ app.use((req,res,next)=>{
     next()
 })
 app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
-app.use("/api",createMessagingRouter({requireAuth,io}))
+app.use("/api",createMessagingRouter({requireAuth,io,sameOrigin}))
 app.get("/api/health",(req,res)=>res.json({status:"ok",service:"UChat"}))
 
 app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
