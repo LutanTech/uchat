@@ -8,7 +8,8 @@ const os=require("node:os")
 const path=require("node:path")
 
 let server,base,dir,port
-const accounts=[]\nlet alice,bob,outsider,conversationId
+const accounts=[]
+let alice,bob,outsider,conversationId
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function request(route,{method="GET",body,cookie,origin}={}){
     const headers={}
