@@ -234,7 +234,7 @@ export async function createUChatE2EE(userId,socket,onMessage){
             await client.syncToServer()
             client.startRelaySubscription()
             const hold=new Promise(resolve=>{release=resolve})
-            resolveReady({client,relay,storage,close:()=>release?.()})
+            resolveReady({client,relay,storage,close:async()=>{client.stopRelaySubscription();release?.()}})
             await hold
             await storage.close?.()
         }catch(error){
