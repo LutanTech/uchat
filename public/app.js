@@ -14,7 +14,17 @@ async function fingerprint(jwk){const bytes=await crypto.subtle.digest("SHA-256"
 async function setupDevice(){
     if(!window.crypto?.subtle||!window.indexedDB)return
     device=await vaultGet("device","identity")
-    if(device)return
+    const bound=await vaultGet("device","account")
+    if(device){
+        if(bound===currentUser.protocolId)return
+        if(bound)return device=null
+        try{
+            const remote=await api("/api/keys/"+encodeURIComponent(currentUser.publicName))
+            if(await fingerprint(remote.publicKey)!==await fingerprint(device.publicJwk))return device=null
+            await vaultPut("device","account",currentUser.protocolId)
+            return
+        }catch{return device=null}
+    }
     const pair=await crypto.subtle.generateKey({name:"RSA-OAEP",modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},false,["encrypt","decrypt"])
     const publicJwk=await crypto.subtle.exportKey("jwk",pair.publicKey)
     publicJwk.alg="RSA-OAEP-256"
@@ -23,6 +33,7 @@ async function setupDevice(){
     catch(error){if(error.message.includes("already has a device key"))return;throw error}
     device=fresh
     await vaultPut("device","identity",device)
+    await vaultPut("device","account",currentUser.protocolId)
 }
 async function setupSignal(){
     if(!window.UChatE2EE?.createUChatE2EE)throw new Error("The Signal Protocol browser bundle is missing. Run npm install to build it.")
