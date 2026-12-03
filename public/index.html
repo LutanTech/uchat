@@ -10,10 +10,10 @@
 <script src="/e2ee.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
-<body>
+<body class="home-page">
 <header class="topbar">
 <a class="brand" href="/">u<span>chat</span></a>
-<div class="top-actions"><span id="identity" class="identity" hidden></span><button id="logout" class="button quiet" hidden>Sign out</button><button id="openAuth" class="button" type="button">Sign in</button></div>
+<nav class="page-nav"><a href="/">Home</a><a href="/chat">Messages</a></nav><div class="top-actions"><span id="identity" class="identity" hidden></span><button id="logout" class="button quiet" hidden>Sign out</button><button id="openAuth" class="button" type="button">Sign in</button></div>
 </header>
 <main class="layout">
 <section class="intro">
@@ -33,20 +33,20 @@
 <div class="chat-layout">
 <aside class="chat-sidebar">
 <div class="chat-sidebar-head"><div><p class="eyebrow">PRIVATE SPACE</p><h2>Messages</h2></div><span class="secure-label">Encrypted</span></div>
-<form id="userSearch" class="search-form"><input id="searchUser" placeholder="Find public name" autocomplete="off" maxlength="32"><button class="button" type="submit">Find</button></form>
+<form id="userSearch" class="search-form"><input id="searchUser" placeholder="Enter user ID" autocomplete="off" maxlength="32"><button class="button" type="submit">Find</button></form>
 <div id="searchResults" class="search-results"></div>
 <div id="conversationList" class="conversation-list"><div class="empty">Your conversations will appear here.</div></div>
 </aside>
 <section class="chat-main">
 <div id="chatWelcome" class="chat-welcome"><div class="welcome-mark">u</div><h2>Your conversations, your space.</h2><p>Find someone by their public name to start chatting.</p></div>
 <div id="activeChat" class="active-chat" hidden>
-<header class="active-chat-head"><div><strong id="chatRecipient"></strong><small id="keyFingerprint">Contact identity not verified</small><button id="verifyIdentity" class="button quiet" type="button" hidden>I compared this code with my contact</button></div><span class="secure-label">Browser encrypted</span></header>
+<header class="active-chat-head"><div><strong id="chatRecipient"></strong><small id="keyFingerprint">Contact identity not verified</small></div><span class="secure-label">Browser encrypted</span></header>
 <div id="messages" class="messages"><div class="empty">Loading messages…</div></div>
 <form id="messageForm" class="message-form"><textarea id="messageInput" rows="1" maxlength="12000" placeholder="Write an encrypted message…" required></textarea><button class="button" type="submit">Send</button></form>
 </div>
 </section>
 </div>
-<p class="encryption-warning">Compare the displayed Signal safety number with your contact through a separate trusted channel, then confirm it in the chat. A session must exist before a safety number can be shown. This is an early single device implementation, not a security audited messenger.</p>
+<p class="encryption-warning">Identity keys are checked automatically between both connected devices. A changed identity blocks verification.</p>
 </section>
 <dialog id="authDialog" class="auth-dialog">
 <button id="closeAuth" class="close" aria-label="Close">×</button>
