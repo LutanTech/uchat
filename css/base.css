@@ -1,0 +1,18 @@
+.active-scale-0-9{
+    &:active{
+        scale: 0.9;
+    }
+}
+.flex-grow-1{
+    flex-grow: 1;
+}
+
+.backdrop-blur-1{
+    backdrop-filter: blur(1px);
+}
+body{
+    background-position: top;
+    background-repeat: no-repeat;
+    background-size: cover;
+    color: transparent;
+}

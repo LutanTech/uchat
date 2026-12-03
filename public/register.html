@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="../scripts/tailwind.js"></script>
+    <link rel="stylesheet" href="../css/base.css">
+    <title>Chat</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        *{
+            font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif ;
+        }
+    </style>
+</head>
+<body style="background-image: url(../bgs/bg-1.png);" class="p-2 bg-black text-white flex w-[100vw] h-[100vh] flex-col gap-4 justify-around items-center">
+    <main class="rounded-xl max-w-[400px] max-h-0 h-[80%] min-h-[300px] flex flex-col  flex-grow-1 h-full w-full p-2 bg-white/60">
+
+        <div class="header text-black p-2">
+            <h2 class="font-bold text-lg text-white text-center mt-4">Sign Up</h2>
+        </div>
+        <div class="form mt-8 flex flex-col justify-center items-center">
+            <form action="/sign-up" method="post" class="register-form flex flex-col gap-6 justify-between items-center gap-1">
+                <div class="form-div relative">
+                    <div class="icon absolute text-black top-[20%] left-[15px] pointer-events-none">
+                        <i class="fas fa-user-circle">🔒</i>
+                    </div>
+                    <input type="text" style="padding-left: 40px;" name="usn" id="usn" autocomplete="usn" placeholder="Username" class="border border-blue-400/50 bg-none rounded-sm outline-none text-blue-600 hover:outline-blue-400/40 p-2">
+                </div>
+                <div class="form-div relative">
+                    <div class="icon absolute text-black top-[20%] left-[15px] pointer-events-none">
+                        <i class="fas fa-user-circle">🔑</i>
+                    </div>
+                    <input type="password" style="padding-left: 40px;" name="pwd" id="pwd" autocomplete="pwd" aria-autocomplete="none" placeholder="******" class="border border-blue-400/50 bg-none rounded-sm outline-none text-blue-600 hover:outline-blue-400/40 p-2">
+                </div>
+                <div class="controls">
+                    <button type="submit" class="bg-blue-800/50 py-2 px-2.5 rounded-sm text-blue-100">Sign Up</button>
+                </div>
+            </form>
+        </div>
+
+
+
+
+    </main>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="../scripts/tailwind.js"></script>
+    <link rel="stylesheet" href="../css/base.css">
+    <title>Chat</title>
+    <style>
+        *{
+            font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif ;
+        }
+    </style>
+</head>
+<body style="background-image: url(/bgs/bg-1.png);" class="p-2 bg-black text-white flex w-[100vw] h-[100vh] flex-col gap-4">
+    <header class="flex justify-between p-4 rounded-full bg-blue-200/90 items-center w-full">
+        <div><h2 class="font-bold text-black text-xl">INCRI</h2></div>
+        <div class="menu">
+            <button class="menu-btn flex items-center gap-1 bg-black justify-between flex-col hover:bg-blue-400/60 p-2 rounded-full active-scale-0-9">
+                <span class="bar w-[20px] rounded-full h-[4px] bg-white"></span>
+                <span class="bar w-[30px] rounded-full h-[4px] bg-white"></span>
+                <span class="bar w-[20px] rounded-full h-[4px] bg-white"></span>
+            </button>
+        </div>
+    </header>
+    <main class="rounded-xl flex flex-col  flex-grow-1 h-full w-full p-2">
+
+        <div class="latest-posts">
+            <h2 class="font-bold text-xl">Latest Posts</h2>
+            <hr class="bg-red">
+
+            <div class="latest-cards flex flex-wrap mt-2">
+                <div class="card p-2 bg-white border border-blue-200/80 border-0.5 flex gap-2 rounded-l">
+                    <div class="post-content">
+                        <h4 class="text-blue-400">New Gig</h4>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+
+
+    </main>
+</body>
+</html>
