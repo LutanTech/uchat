@@ -45,6 +45,7 @@ async function setupSignal(){
         if(activeConversation===saved.conversationId&&!messages.some(item=>item.id===saved.messageId)){
             messages.push({...saved,id:saved.messageId,body:saved.body,is_mine:false})
             renderMessages()
+            refreshSafetyNumber().catch(()=>{})
         }
         loadConversations().catch(()=>{})
     })
