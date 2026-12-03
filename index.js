@@ -47,7 +47,7 @@ async function requireAuth(req,res,next){
     try{
         const token=req.cookies?.[COOKIE_NAME]
         if(!token)return res.status(401).json({error:"Sign in required."})
-        const session=await get("SELECT s.user_id,u.username,u.public_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",[hashToken(token),Math.floor(Date.now()/1000)])
+        const session=await get("SELECT s.user_id,u.username,u.public_name,u.protocol_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",[hashToken(token),Math.floor(Date.now()/1000)])
         if(!session)return res.status(401).json({error:"Session expired. Sign in again."})
         req.user=session
         next()
@@ -84,9 +84,9 @@ app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
             publicName=null
         }
         if(!publicName)return res.status(503).json({error:"Could not create a public name. Please retry."})
-        const created=await run("INSERT INTO users(username,password,public_name) VALUES(?,?,?)",[username,passwordHash,publicName])
+        const created=await run("INSERT INTO users(username,password,public_name,protocol_id) VALUES(?,?,?,?)",[username,passwordHash,publicName,crypto.randomUUID()])
         await issueSession(created.id,res)
-        res.status(201).json({success:true,user:{username,publicName}})
+        res.status(201).json({success:true,user:{username,publicName,protocolId:await get("SELECT protocol_id FROM users WHERE id=?",[created.id]).then(row=>row.protocol_id)}})
     }catch(error){next(error)}
 })
 
@@ -101,7 +101,7 @@ app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
     try{
         const username=String(req.body.username||"").trim()
         const password=String(req.body.password||"")
-        const user=await get("SELECT id,username,password,public_name FROM users WHERE username=? COLLATE NOCASE AND active=1",[username])
+        const user=await get("SELECT id,username,password,public_name,protocol_id FROM users WHERE username=? COLLATE NOCASE AND active=1",[username])
         if(!user)return res.status(401).json({error:"Invalid username or password."})
         let valid=false
         if(user.password.startsWith("$argon2"))valid=await argon2.verify(user.password,password)
@@ -109,7 +109,7 @@ app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
         await run("DELETE FROM sessions WHERE user_id=? AND expires_at<=?",[user.id,Math.floor(Date.now()/1000)])
         await issueSession(user.id,res)
         await run("UPDATE users SET last_login_at=? WHERE id=?",[Math.floor(Date.now()/1000),user.id])
-        res.json({success:true,user:{username:user.username,publicName:user.public_name}})
+        res.json({success:true,user:{username:user.username,publicName:user.public_name,protocolId:user.protocol_id}})
     }catch(error){next(error)}
 })
 
@@ -124,7 +124,7 @@ app.post("/api/logout",sameOrigin,async(req,res,next)=>{
     }catch(error){next(error)}
 })
 
-app.get("/api/me",requireAuth,(req,res)=>res.json({user:{username:req.user.username,publicName:req.user.public_name}}))
+app.get("/api/me",requireAuth,(req,res)=>res.json({user:{username:req.user.username,publicName:req.user.public_name,protocolId:req.user.protocol_id}}))
 
 app.get("/api/posts",async(req,res,next)=>{
     try{
