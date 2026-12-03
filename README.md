@@ -24,6 +24,12 @@ UChat is a privacy focused chat and public wall application.
 
 Set `DATABASE` to an absolute SQLite database path when needed. Set `NODE_ENV=production` behind HTTPS so session cookies use the Secure flag. Browser cryptography requires a secure context, which includes localhost and HTTPS origins.
 
+## Automated security assessment
+
+Run `npm install` followed by `npm run security:test`. The suite starts UChat against a fresh temporary SQLite database and exercises authentication, session invalidation, origin enforcement, authorization boundaries, direct conversation privacy, device key registration, immutable key envelopes, encrypted message handling, and AES GCM and RSA OAEP tamper checks. It does not contact or attack a production server and does not modify the normal application database.
+
+The suite is a regression and security testing baseline, not proof that the application is secure. It does not replace protocol review, dependency auditing, penetration testing, browser testing, or an independent cryptographic assessment.
+
 ## Messaging API
 
 All messaging endpoints require an authenticated session.
