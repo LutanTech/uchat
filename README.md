@@ -27,7 +27,7 @@ Use Node.js 22.18 or newer.
 
 Set `DATABASE` to an absolute SQLite database path when needed. Set `NODE_ENV=production` behind HTTPS so session cookies use the Secure flag. Set `TRUST_PROXY=1` only when the application is behind one trusted reverse proxy. Browser cryptography and IndexedDB require a secure context, which includes localhost and HTTPS origins.
 
-Run `npm test` to build the browser client, check JavaScript syntax and exercise the SQLite E2EE schema.
+Run `npm test` to build the browser client, check JavaScript syntax and exercise the SQLite E2EE schema and authenticated relay endpoints.
 
 ## New message encryption
 
