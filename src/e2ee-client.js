@@ -226,7 +226,7 @@ export async function createUChatE2EE(userId,socket,onMessage){
             await hold
             await storage.close?.()
         }catch(error){
-            await storage?.close?.().catch?.(()=>{})
+            if(storage){try{await storage.close?.()}catch{}}
             rejectReady(error)
         }
     })
