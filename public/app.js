@@ -50,8 +50,15 @@ async function setupSignal(){
     })
     signalClient=result.client
     signalClose=result.close
-    await loadConversations()
-    signalClient.startRelaySubscription()
+    try{
+        await loadConversations()
+        signalClient.startRelaySubscription()
+    }catch(error){
+        await signalClose?.()
+        signalClose=null
+        signalClient=null
+        throw error
+    }
 }
 function setUser(user){currentUser=user;$("#identity").hidden=!user;$("#identity").textContent=user?user.publicName:"";$("#logout").hidden=!user;$("#openAuth").hidden=!!user;postForm.hidden=!user;$("#wallHint").hidden=!!user;$("#chat").hidden=!user}
 function setMode(next){mode=next;$("#authTitle").textContent=mode==="login"?"Sign in":"Create your account";$("#authDescription").textContent=mode==="login"?"Your username and password are private.":"Choose a username and a strong password.";$("#authSubmit").textContent=mode==="login"?"Sign in":"Create account";$("#password").autocomplete=mode==="login"?"current-password":"new-password";$("#switchAuth").textContent=mode==="login"?"Create an account":"Sign in instead";$("#authError").textContent=""}
