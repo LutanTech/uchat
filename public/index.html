@@ -1,46 +1,63 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script src="../scripts/tailwind.js"></script>
-    <link rel="stylesheet" href="../css/base.css">
-    <title>Chat</title>
-    <style>
-        *{
-            font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif ;
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100d1d">
+<title>UChat</title>
+<link rel="stylesheet" href="/styles.css">
+<script src="/socket.io/socket.io.js" defer></script>
+<script src="/app.js" defer></script>
 </head>
-<body style="background-image: url(/bgs/bg-1.png);" class="p-2 bg-black text-white flex w-[100vw] h-[100vh] flex-col gap-4">
-    <header class="flex justify-between p-4 rounded-full bg-blue-200/90 items-center w-full">
-        <div><h2 class="font-bold text-black text-xl">INCRI</h2></div>
-        <div class="menu">
-            <button class="menu-btn flex items-center gap-1 bg-black justify-between flex-col hover:bg-blue-400/60 p-2 rounded-full active-scale-0-9">
-                <span class="bar w-[20px] rounded-full h-[4px] bg-white"></span>
-                <span class="bar w-[30px] rounded-full h-[4px] bg-white"></span>
-                <span class="bar w-[20px] rounded-full h-[4px] bg-white"></span>
-            </button>
-        </div>
-    </header>
-    <main class="rounded-xl flex flex-col  flex-grow-1 h-full w-full p-2">
-
-        <div class="latest-posts">
-            <h2 class="font-bold text-xl">Latest Posts</h2>
-            <hr class="bg-red">
-
-            <div class="latest-cards flex flex-wrap mt-2">
-                <div class="card p-2 bg-white border border-blue-200/80 border-0.5 flex gap-2 rounded-l">
-                    <div class="post-content">
-                        <h4 class="text-blue-400">New Gig</h4>
-                    </div>
-                </div>
-            </div>
-
-        </div>
-
-
-
-    </main>
+<body>
+<header class="topbar">
+<a class="brand" href="/">u<span>chat</span></a>
+<div class="top-actions"><span id="identity" class="identity" hidden></span><button id="logout" class="button quiet" hidden>Sign out</button><button id="openAuth" class="button" type="button">Sign in</button></div>
+</header>
+<main class="layout">
+<section class="intro">
+<p class="eyebrow">A quieter corner of the internet</p>
+<h1>Talk freely.<br><span>Stay yourself.</span></h1>
+<p class="intro-copy">Meet people, share what is on your mind and start conversations without putting your private login details on display.</p>
+<div class="privacy-note"><span class="dot"></span> Your login username stays private. Your public name is randomly generated.</div>
+</section>
+<section class="wall">
+<div class="section-head"><div><p class="eyebrow">COMMUNITY</p><h2>Public wall</h2></div><span class="expiry">Posts disappear after 24 hours</span></div>
+<form id="postForm" class="post-form" hidden><textarea id="postBody" maxlength="1000" placeholder="What would you like to share?" required></textarea><div class="form-foot"><span>Visible to everyone</span><button class="button" type="submit">Publish post</button></div></form>
+<div id="wallHint" class="wall-hint">Sign in to publish a post. You can browse the wall without an account.</div>
+<div id="posts" class="posts"><div class="empty">Loading the wall…</div></div>
+</section>
+</main>
+<section id="chat" class="chat-shell" hidden>
+<div class="chat-layout">
+<aside class="chat-sidebar">
+<div class="chat-sidebar-head"><div><p class="eyebrow">PRIVATE SPACE</p><h2>Messages</h2></div><span class="secure-label">Encrypted</span></div>
+<form id="userSearch" class="search-form"><input id="searchUser" placeholder="Find public name" autocomplete="off" maxlength="32"><button class="button" type="submit">Find</button></form>
+<div id="searchResults" class="search-results"></div>
+<div id="conversationList" class="conversation-list"><div class="empty">Your conversations will appear here.</div></div>
+</aside>
+<section class="chat-main">
+<div id="chatWelcome" class="chat-welcome"><div class="welcome-mark">u</div><h2>Your conversations, your space.</h2><p>Find someone by their public name to start chatting.</p></div>
+<div id="activeChat" class="active-chat" hidden>
+<header class="active-chat-head"><div><strong id="chatRecipient"></strong><small id="keyFingerprint">Encryption key not verified</small></div><span class="secure-label">Browser encrypted</span></header>
+<div id="messages" class="messages"><div class="empty">Loading messages…</div></div>
+<form id="messageForm" class="message-form"><textarea id="messageInput" rows="1" maxlength="12000" placeholder="Write an encrypted message…" required></textarea><button class="button" type="submit">Send</button></form>
+</div>
+</section>
+</div>
+<p class="encryption-warning">Encryption keys are not independently verified. Compare fingerprints with your contact through another trusted channel before sharing sensitive information. This is an early single device implementation, not a security audited messenger.</p>
+</section>
+<dialog id="authDialog" class="auth-dialog">
+<button id="closeAuth" class="close" aria-label="Close">×</button>
+<p class="eyebrow">WELCOME TO UCHAT</p><h2 id="authTitle">Sign in</h2><p id="authDescription" class="muted">Your username and password are private.</p>
+<form id="authForm">
+<label for="username">Username</label><input id="username" name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required>
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required>
+<p id="authError" class="error" role="alert"></p>
+<button id="authSubmit" class="button wide" type="submit">Sign in</button>
+</form>
+<p class="switch">New here? <button id="switchAuth" type="button">Create an account</button></p>
+</dialog>
+<div id="toast" class="toast" role="status"></div>
 </body>
 </html>
