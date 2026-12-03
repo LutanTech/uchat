@@ -8,6 +8,7 @@ const {rateLimit}=require("express-rate-limit")
 const helmet=require("helmet")
 const argon2=require("argon2")
 const {run,get,all,initializeDatabase}=require("./lib/database")
+const {createMessagingRouter,attachMessagingSockets}=require("./lib/messaging")
 
 const app=express()
 const server=http.createServer(app)
@@ -62,6 +63,7 @@ app.use((req,res,next)=>{
     next()
 })
 app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
+app.use("/api",createMessagingRouter({requireAuth,io}))
 app.get("/api/health",(req,res)=>res.json({status:"ok",service:"UChat"}))
 
 app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
@@ -163,6 +165,7 @@ app.use((error,req,res,next)=>{
 
 async function start(){
     await initializeDatabase()
+    attachMessagingSockets(io)
     server.listen(PORT,()=>console.log("[UChat] Listening on port "+PORT))
 }
 start().catch(error=>{console.error("[UChat] Startup failed",error);process.exit(1)})
