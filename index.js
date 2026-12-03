@@ -9,6 +9,7 @@ const helmet=require("helmet")
 const argon2=require("argon2")
 const {run,get,all,initializeDatabase}=require("./lib/database")
 const {createMessagingRouter,attachMessagingSockets}=require("./lib/messaging")
+const {createE2EERelayRouter}=require("./lib/e2ee-relay")
 
 const app=express()
 const server=http.createServer(app)
@@ -64,6 +65,7 @@ app.use((req,res,next)=>{
 })
 app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
 app.use("/api",createMessagingRouter({requireAuth,io,sameOrigin}))
+app.use("/api",createE2EERelayRouter({requireAuth,io,sameOrigin}))
 app.get("/api/health",(req,res)=>res.json({status:"ok",service:"UChat"}))
 
 app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
