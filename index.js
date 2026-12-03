@@ -114,8 +114,9 @@ app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
 app.post("/api/logout",sameOrigin,async(req,res,next)=>{
     try{
         const token=req.cookies?.[COOKIE_NAME]
+        const session=token?await get("SELECT user_id FROM sessions WHERE token_hash=?",[hashToken(token)]):null
         if(token)await run("DELETE FROM sessions WHERE token_hash=?",[hashToken(token)])
-        if(req.user?.user_id)io.in("user:"+req.user.user_id).disconnectSockets(true)
+        if(session)io.in("user:"+session.user_id).disconnectSockets(true)
         res.clearCookie(COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/"})
         res.json({success:true})
     }catch(error){next(error)}
