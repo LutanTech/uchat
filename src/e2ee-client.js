@@ -236,7 +236,6 @@ export async function createUChatE2EE(userId,socket,onMessage){
             const client=await createSignalProtocolClient({identity:{userId,deviceId},adapters:{storage,relay}})
             if(onMessage)client.registerHook("onMessageDecrypted",onMessage)
             await client.syncToServer()
-            client.startRelaySubscription()
             const hold=new Promise(resolve=>{release=resolve})
             resolveReady({client,relay,storage,close:async()=>{client.stopRelaySubscription();release?.()}})
             await hold
