@@ -1,77 +1,169 @@
 require("dotenv").config()
-
-const express = require("express")
-const http = require("http")
-const { Server } = require("socket.io")
-const path = require("path")
-const cookieParser = require("cookie-parser")
-const { all, run, get } = require("./lib/database")
-const fs = require("fs")
-const multer = require("multer")
-const jwt = require("jsonwebtoken")
-const app = express()
-const server = http.createServer(app)
-const io = new Server(server)
-const cors=require("cors")
+const express=require("express")
+const http=require("http")
+const path=require("path")
 const crypto=require("crypto")
+const {Server}=require("socket.io")
+const {rateLimit}=require("express-rate-limit")
+const helmet=require("helmet")
+const argon2=require("argon2")
+const {run,get,all,initializeDatabase}=require("./lib/database")
 
-app.use(cors({
-	origin:true,
-	methods:["GET","POST","DELETE"],
-	allowedHeaders:["Content-Type","X-API-Key"]
-}))
+const app=express()
+const server=http.createServer(app)
+const io=new Server(server)
+const PORT=Number(process.env.PORT)||3000
+const COOKIE_NAME="uchat_session"
+const SESSION_DAYS=30
+const isProduction=process.env.NODE_ENV==="production"
+const authLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many attempts. Try again later."}})
+const postLimit=rateLimit({windowMs:60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false})
+app.disable("x-powered-by")
+app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
+app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'"],"style-src":["'self'"],"img-src":["'self'","data:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
+app.use(express.json({limit:"32kb"}))
+app.use(express.urlencoded({extended:false,limit:"16kb"}))
+app.use(express.static(path.join(__dirname,"public"),{index:false,fallthrough:true}))
 
-const sqliteAdmin=require("./lib/sqlite-admin")
-app.use("/db",sqliteAdmin)
-app.use(express.urlencoded({extended:false}))
+function hashToken(token){return crypto.createHash("sha256").update(token).digest("hex")}
+function makePublicName(){return "user_"+crypto.randomBytes(5).toString("hex")}
+function validUsername(value){return typeof value==="string"&&/^[A-Za-z0-9_]{3,24}$/.test(value)}
+function validPassword(value){return typeof value==="string"&&value.length>=10&&value.length<=128}
+function sameOrigin(req,res,next){
+    const origin=req.get("origin")
+    if(origin){
+        try{
+            if(new URL(origin).host!==req.get("host"))return res.status(403).json({error:"Invalid request origin."})
+        }catch{return res.status(403).json({error:"Invalid request origin."})}
+    }
+    next()
+}
+function setSessionCookie(res,token){
+    res.cookie(COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/",maxAge:SESSION_DAYS*86400000})
+}
+async function requireAuth(req,res,next){
+    try{
+        const token=req.cookies?.[COOKIE_NAME]
+        if(!token)return res.status(401).json({error:"Sign in required."})
+        const session=await get("SELECT s.user_id,u.username,u.public_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",[hashToken(token),Math.floor(Date.now()/1000)])
+        if(!session)return res.status(401).json({error:"Session expired. Sign in again."})
+        req.user=session
+        next()
+    }catch(error){next(error)}
+}
+app.use((req,res,next)=>{
+    const cookie=req.headers.cookie
+    if(cookie){
+        const match=cookie.match(new RegExp("(?:^|;\\s*)"+COOKIE_NAME+"=([^;]+)"))
+        if(match){
+            try{req.cookies={[COOKIE_NAME]:decodeURIComponent(match[1])}}catch{}
+        }
+    }
+    next()
+})
+app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
+app.get("/api/health",(req,res)=>res.json({status:"ok",service:"UChat"}))
 
-app.use(express.json({ limit: "25mb" }))
-app.use(express.static("public"))
-app.use(cookieParser())
-const MEDIA_DIR=path.join(__dirname,'lib',"uploads")
-
-app.use("/uploads",express.static(MEDIA_DIR))
-app.use("/uploads",express.static(MEDIA_DIR))
-
-
-app.get("/",async(req,res)=>{
-    return res.sendFile(
-        path.join(__dirname,"public","index.html")
-    )
+app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
+    try{
+        const username=String(req.body.username||"").trim()
+        const password=req.body.password
+        if(!validUsername(username))return res.status(400).json({error:"Choose a username of 3 to 24 characters using letters, numbers or underscores."})
+        if(!validPassword(password))return res.status(400).json({error:"Password must contain between 10 and 128 characters."})
+        const existing=await get("SELECT id FROM users WHERE username=? COLLATE NOCASE",[username])
+        if(existing)return res.status(409).json({error:"That username is already taken."})
+        const passwordHash=await argon2.hash(password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
+        let publicName
+        for(let i=0;i<5;i++){
+            publicName=makePublicName()
+            if(!await get("SELECT id FROM users WHERE public_name=?",[publicName]))break
+            publicName=null
+        }
+        if(!publicName)return res.status(503).json({error:"Could not create a public name. Please retry."})
+        const created=await run("INSERT INTO users(username,password,public_name) VALUES(?,?,?)",[username,passwordHash,publicName])
+        await issueSession(created.id,res)
+        res.status(201).json({success:true,user:{username,publicName}})
+    }catch(error){next(error)}
 })
 
+async function issueSession(userId,res){
+    const token=crypto.randomBytes(32).toString("base64url")
+    const now=Math.floor(Date.now()/1000)
+    await run("INSERT INTO sessions(user_id,token_hash,created_at,expires_at) VALUES(?,?,?,?)",[userId,hashToken(token),now,now+SESSION_DAYS*86400])
+    setSessionCookie(res,token)
+}
 
-app.get("/register",async(req,res)=>{
-    return res.sendFile(
-        path.join(__dirname,"public","register.html")
-    )
+app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
+    try{
+        const username=String(req.body.username||"").trim()
+        const password=String(req.body.password||"")
+        const user=await get("SELECT id,username,password,public_name FROM users WHERE username=? COLLATE NOCASE AND active=1",[username])
+        if(!user)return res.status(401).json({error:"Invalid username or password."})
+        let valid=false
+        if(user.password.startsWith("$argon2"))valid=await argon2.verify(user.password,password)
+        else if(user.password===password){
+            const upgraded=await argon2.hash(password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
+            await run("UPDATE users SET password=? WHERE id=?",[upgraded,user.id])
+            valid=true
+        }
+        if(!valid)return res.status(401).json({error:"Invalid username or password."})
+        await run("DELETE FROM sessions WHERE user_id=? AND expires_at<=?",[user.id,Math.floor(Date.now()/1000)])
+        await issueSession(user.id,res)
+        await run("UPDATE users SET last_login_at=? WHERE id=?",[Math.floor(Date.now()/1000),user.id])
+        res.json({success:true,user:{username:user.username,publicName:user.public_name}})
+    }catch(error){next(error)}
 })
 
+app.post("/api/logout",sameOrigin,async(req,res,next)=>{
+    try{
+        const token=req.cookies?.[COOKIE_NAME]
+        if(token)await run("DELETE FROM sessions WHERE token_hash=?",[hashToken(token)])
+        res.clearCookie(COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/"})
+        res.json({success:true})
+    }catch(error){next(error)}
+})
 
-app.get("/api/restart",async(req,res)=>{
-    res.json({success:true,message:"Restarting..."});
-    
-    setTimeout(()=>{
+app.get("/api/me",requireAuth,(req,res)=>res.json({user:{username:req.user.username,publicName:req.user.public_name}}))
 
-        process.exit(0);
-    },500);
-});
+app.get("/api/posts",async(req,res,next)=>{
+    try{
+        await run("DELETE FROM posts WHERE expires_at<=?",[Math.floor(Date.now()/1000)])
+        const posts=await all("SELECT p.id,p.body,p.created_at,p.expires_at,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.expires_at>? ORDER BY p.created_at DESC LIMIT 100",[Math.floor(Date.now()/1000)])
+        res.json({posts})
+    }catch(error){next(error)}
+})
 
-async function restart(){
-    setTimeout(()=>{
-        process.exit(0);
-    },500);
+app.post("/api/posts",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
+    try{
+        const body=typeof req.body.body==="string"?req.body.body.trim():""
+        if(!body||body.length>1000)return res.status(400).json({error:"Posts must contain between 1 and 1000 characters."})
+        const now=Math.floor(Date.now()/1000)
+        const result=await run("INSERT INTO posts(user_id,body,created_at,expires_at) VALUES(?,?,?,?)",[req.user.user_id,body,now,now+86400])
+        const post=await get("SELECT id,body,created_at,expires_at,? AS public_name FROM posts WHERE id=?",[req.user.public_name,result.id])
+        io.emit("wall:post",post)
+        res.status(201).json({post})
+    }catch(error){next(error)}
+})
+
+app.delete("/api/posts/:id",requireAuth,sameOrigin,async(req,res,next)=>{
+    try{
+        const result=await run("DELETE FROM posts WHERE id=? AND user_id=?",[Number(req.params.id),req.user.user_id])
+        if(!result.changes)return res.status(404).json({error:"Post not found."})
+        io.emit("wall:delete",{id:Number(req.params.id)})
+        res.json({success:true})
+    }catch(error){next(error)}
+})
+
+app.use("/api",(req,res)=>res.status(404).json({error:"API route not found."}))
+app.use((error,req,res,next)=>{
+    console.error("[UChat]",error)
+    if(res.headersSent)return next(error)
+    res.status(500).json({error:"Something went wrong. Please try again."})
+})
+
+async function start(){
+    await initializeDatabase()
+    server.listen(PORT,()=>console.log("[UChat] Listening on port "+PORT))
 }
-
-const PORT=process.env.PORT||3000
-
-async function startServer(){
-
-    server.listen(PORT,()=>{
-        console.log(`Server running on port ${PORT}`)
-    })
-}
-
-startServer()
-
-module.exports={app,server}
+start().catch(error=>{console.error("[UChat] Startup failed",error);process.exit(1)})
+module.exports={app,server,io}
