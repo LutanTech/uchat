@@ -36,8 +36,9 @@ async function appEncryptionKey(db){
     })
 }
 export async function saveAppMessage(message){
-    const normalized={messageId:message.messageId||crypto.randomUUID(),conversationId:message.conversationId,senderId:message.senderId,senderDeviceId:message.senderDeviceId||null,body:typeof message.content==="string"?message.content:typeof message.content?.body==="string"?message.content.body:JSON.stringify(message.content),receivedAt:message.receivedAt||Date.now()}
-    if(!normalized.conversationId||!normalized.senderId||!normalized.body)return normalized
+    const payload=typeof message.content==="string"?(()=>{try{return JSON.parse(message.content)}catch{return {body:message.content}}})():message.content||{}
+    const normalized={messageId:message.messageId||crypto.randomUUID(),conversationId:payload.conversationId||message.conversationId,senderId:message.senderId,senderDeviceId:message.senderDeviceId||null,body:typeof payload.body==="string"?payload.body:typeof payload.text==="string"?payload.text:"",receivedAt:message.receivedAt||Date.now(),is_mine:!!message.is_mine,created_at:Math.floor((message.receivedAt||Date.now())/1000),delivered_at:null,read_at:null}
+    if(!normalized.conversationId||!normalized.senderId||!normalized.body)throw new Error("Invalid encrypted message content.")
     const db=await openAppDatabase(),key=await appEncryptionKey(db),iv=crypto.getRandomValues(new Uint8Array(12))
     const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,encoder.encode(JSON.stringify(normalized)))
     const record={messageId:normalized.messageId,conversationId:normalized.conversationId,receivedAt:normalized.receivedAt,iv:bytesToBase64(iv),ciphertext:bytesToBase64(new Uint8Array(ciphertext))}
@@ -221,6 +222,7 @@ export async function createUChatE2EE(userId,socket,onMessage){
             const client=await createSignalProtocolClient({identity:{userId},adapters:{storage,relay}})
             if(onMessage)client.registerHook("onMessageDecrypted",onMessage)
             await client.syncToServer()
+            client.startRelaySubscription()
             const hold=new Promise(resolve=>{release=resolve})
             resolveReady({client,relay,storage,close:()=>release?.()})
             await hold
