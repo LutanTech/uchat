@@ -95,7 +95,7 @@ class UChatRelay{
     }
     async getDevices(userId){
         const {devices}=await this.request("/e2ee/devices/"+encodeURIComponent(userId))
-        return devices.map(device=>({...device,encryptedDeviceName:device.encryptedDeviceName?base64ToBuffer(device.encryptedDeviceName):undefined}))
+        return devices.map(device=>({...device,enabled:!!device.enabled,registered:!!device.registered,linked:!!device.linked,encryptedDeviceName:device.encryptedDeviceName?base64ToBuffer(device.encryptedDeviceName):undefined}))
     }
     async registerDevice(userId,device){
         if(userId!==this.userId)throw new Error("You can only register a device for your signed in account.")
