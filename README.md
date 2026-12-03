@@ -22,7 +22,7 @@ UChat is a privacy focused chat and public wall application.
 4. Run `npm start`.
 5. Open `http://localhost:3000`.
 
-Set `DATABASE` to an absolute SQLite database path when needed. Set `NODE_ENV=production` behind HTTPS so session cookies use the Secure flag. Browser cryptography requires a secure context, which includes localhost and HTTPS origins.
+Set `DATABASE` to an absolute SQLite database path when needed. Set `NODE_ENV=production` behind HTTPS so session cookies use the Secure flag. Set `APP_ORIGIN` to the exact public origin, for example `https://chat.example.com`, and configure `TRUST_PROXY=1` only when the application is behind one trusted reverse proxy. Browser cryptography requires a secure context, which includes localhost and HTTPS origins.
 
 ## Messaging API
 
