@@ -5,8 +5,11 @@ const encoder=new TextEncoder(),decoder=new TextDecoder()
 const b64=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
 const unb64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
+function logError(scope,error,details={}){console.error("[UChat]["+scope+"]",error instanceof Error?{name:error.name,message:error.message,stack:error.stack,...details}:{error,...details})}
+window.addEventListener("error",event=>logError("window",event.error||event.message,{filename:event.filename,lineno:event.lineno,colno:event.colno}))
+window.addEventListener("unhandledrejection",event=>logError("unhandled-rejection",event.reason))
 function toast(message){const el=$("#toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2400)}
-async function api(url,options={}){const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});const data=await response.json().catch(()=>({error:"Unexpected server response."}));if(!response.ok)throw new Error(data.error||"Request failed.");return data}
+async function api(url,options={}){const method=(options.method||"GET").toUpperCase();try{console.debug("[UChat][API] Request",method,url);const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});const raw=await response.text();let data;try{data=raw?JSON.parse(raw):{}}catch(error){logError("api-json",error,{method,url,status:response.status,response:raw.slice(0,2000)});throw new Error("Server returned invalid JSON ("+response.status+").")}if(!response.ok){const error=new Error(data.error||"Request failed ("+response.status+").");logError("api",error,{method,url,status:response.status,response:data});throw error}console.debug("[UChat][API] Success",method,url,response.status);return data}catch(error){logError("api-network",error,{method,url});throw error}}
 function openVault(){return new Promise((resolve,reject)=>{const request=indexedDB.open("uchat-vault",1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("device"))db.createObjectStore("device");if(!db.objectStoreNames.contains("conversationKeys"))db.createObjectStore("conversationKeys")};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
 async function vaultGet(store,key){const db=await openVault();return new Promise((resolve,reject)=>{const request=db.transaction(store).objectStore(store).get(key);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
 async function vaultPut(store,key,value){const db=await openVault();return new Promise((resolve,reject)=>{const request=db.transaction(store,"readwrite").objectStore(store).put(value,key);request.onsuccess=()=>resolve();request.onerror=()=>reject(request.error)})}
@@ -36,6 +39,7 @@ async function setupDevice(){
     await vaultPut("device","account",currentUser.protocolId)
 }
 async function setupSignal(){
+    console.info("[UChat][E2EE] Initializing Signal Protocol",{protocolId:currentUser?.protocolId,socketConnected:!!socket?.connected,bundleLoaded:!!window.UChatE2EE?.createUChatE2EE})
     if(!window.UChatE2EE?.createUChatE2EE)throw new Error("The Signal Protocol browser bundle is missing. Run npm install to build it.")
     const result=await window.UChatE2EE.createUChatE2EE(currentUser.protocolId,socket,async message=>{
         let payload
@@ -51,10 +55,12 @@ async function setupSignal(){
     })
     signalClient=result.client
     signalClose=result.close
+    console.info("[UChat][E2EE] Signal Protocol client initialized")
     try{
         await loadConversations()
         signalClient.startRelaySubscription()
     }catch(error){
+        logError("e2ee-startup",error,{protocolId:currentUser?.protocolId})
         await signalClose?.()
         signalClose=null
         signalClient=null
@@ -105,7 +111,7 @@ async function refreshSafetyNumber(){
         if(!trustedFingerprint)await vaultPut("device",trustKey,remoteFingerprint)
         identityTrusted=true
         $("#keyFingerprint").textContent="Identity key "+remoteFingerprint.slice(0,24).match(/.{1,4}/g).join(" ")+" · "+(trustedFingerprint?"Previously trusted":"First use, saved")
-    }catch(error){$("#keyFingerprint").textContent=error.message||"Could not retrieve the recipient identity from the database."}
+    }catch(error){logError("identity-check",error,{recipientProtocolId:activeRecipientProtocolId,conversationId:activeConversation});$("#keyFingerprint").textContent=error.message||"Could not retrieve the recipient identity from the database."}
 }
 async function openConversation(id,recipient,protocolId){if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation);activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;identityTrusted=false;activeAesKey=null;$("#messageInput").disabled=false;$("#messageForm button").disabled=false;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#keyFingerprint").textContent=signalClient?"Signal Protocol active. Identity not yet verified.":"Signal Protocol unavailable";$("#messages").innerHTML='<div class="empty">Loading conversation…</div>';await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber();if(device){try{activeAesKey=await getConversationKey(id,recipient);const data=await api("/api/conversations/"+id+"/messages");messages=await Promise.all(data.messages.map(async message=>({...message,body:await decryptMessage(message)})))}catch(error){console.warn("[UChat] Legacy history unavailable:",error.message)}}try{const local=await window.UChatE2EE.loadAppMessages(id);for(const item of local)if(!messages.some(message=>message.id===item.messageId))messages.push({...item,id:item.messageId})}catch(error){console.warn("[UChat] Local history unavailable:",error.message)}renderMessages()}
 async function receiveMessage(message){if(!message.is_mine)api("/api/conversations/"+message.conversation_id+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"delivered"})}).catch(()=>{});loadConversations().catch(()=>{});if(message.conversation_id!==activeConversation)return;const body=await decryptMessage(message);if(!messages.some(item=>item.id===message.id)){messages.push({...message,body});renderMessages()}if(!message.is_mine)api("/api/conversations/"+activeConversation+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"read"})}).catch(()=>{})}
@@ -120,6 +126,32 @@ postsEl.addEventListener("click",async event=>{const button=event.target.closest
 $("#userSearch").addEventListener("submit",async event=>{event.preventDefault();const query=$("#searchUser").value.trim();if(query.length<3)return;try{await findUsers(query)}catch(error){toast(error.message)}})
 $("#searchResults").addEventListener("click",async event=>{const button=event.target.closest("[data-user]");if(!button)return;try{await createConversation(button.dataset.user);$("#searchResults").innerHTML="";$("#searchUser").value=""}catch(error){toast(error.message)}})
 $("#conversationList").addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
-$("#messageForm").addEventListener("submit",async event=>{event.preventDefault();const input=$("#messageInput"),body=input.value.trim(),button=event.submitter;if(!body||!activeConversation||!activeRecipientProtocolId||!signalClient){toast("Secure messaging is not ready. Check the connection and try again.");return;}button.disabled=true;try{let result;try{result=await signalClient.send(activeRecipientProtocolId,{body,conversationId:activeConversation})}catch(error){toast("Message not sent: "+error.message);return}input.value="";try{const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:{body,conversationId:activeConversation},receivedAt:Date.now(),is_mine:true});if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId});renderMessages();await refreshSafetyNumber();await loadConversations()}catch(error){toast("Message sent, but local history could not be saved: "+error.message)}}finally{button.disabled=false}})
-async function init(){try{const data=await api("/api/me");setUser(data.user);try{await setupDevice()}catch(error){console.warn("[UChat] Legacy key unavailable:",error.message)}connectSocket();await setupSignal()}catch(error){console.warn("[UChat] Encrypted messaging unavailable:",error.message)}await loadPosts()}
+$("#messageForm").addEventListener("submit",async event=>{
+    event.preventDefault()
+    const input=$("#messageInput"),body=input.value.trim(),button=event.submitter||$("#messageForm button")
+    const state={bodyLength:body.length,conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId,hasSignalClient:!!signalClient,socketConnected:!!socket?.connected,userProtocolId:currentUser?.protocolId,inputDisabled:input.disabled,buttonDisabled:button.disabled}
+    console.info("[UChat][SEND] Submit requested",state)
+    const missing=[]
+    if(!body)missing.push("message body is empty")
+    if(!activeConversation)missing.push("no active conversation")
+    if(!activeRecipientProtocolId)missing.push("recipient protocol identity is missing")
+    if(!signalClient)missing.push("Signal Protocol client is not initialized")
+    if(missing.length){const error=new Error("Secure messaging is not ready: "+missing.join("; "));logError("send-precondition",error,state);toast(error.message);return}
+    button.disabled=true
+    try{
+        console.info("[UChat][SEND] Encrypting and submitting message",{conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId})
+        const result=await signalClient.send(activeRecipientProtocolId,{body,conversationId:activeConversation})
+        console.info("[UChat][SEND] Relay accepted message",result)
+        input.value=""
+        try{
+            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:{body,conversationId:activeConversation},receivedAt:Date.now(),is_mine:true})
+            if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
+            renderMessages()
+            await refreshSafetyNumber()
+            await loadConversations()
+        }catch(error){logError("send-local-save",error,{result,conversationId:activeConversation});toast("Message sent, but local history could not be saved: "+error.message)}
+    }catch(error){logError("send-failed",error,state);toast("Message not sent: "+error.message)}
+    finally{button.disabled=false}
+})
+async function init(){try{const data=await api("/api/me");setUser(data.user);try{await setupDevice()}catch(error){console.warn("[UChat] Legacy key unavailable:",error.message)}connectSocket();await setupSignal()}catch(error){logError("init",error,{authenticated:!!currentUser,protocolId:currentUser?.protocolId})}await loadPosts()}
 init()
