@@ -49,7 +49,7 @@ Do not delete the old `uchat-vault` IndexedDB database if legacy messages must r
 
 The relay authenticates every operation with the existing UChat session. Device and key writes are bound to the authenticated protocol identity. The relay checks declared recipient device sets, registration IDs and per device send timestamps. Message ciphertext is opaque to the server.
 
-This is not an independently audited messenger. The SDK is an independent Signal Protocol implementation, not the official Signal Messenger client library. A compromised browser, malicious same origin JavaScript, compromised hosting account or malicious application update can expose message plaintext or use local keys. Public identity fingerprints still need out of band verification before users rely on a contact's identity. Do not use this prototype for highly sensitive communications until an independent security review is completed.
+This is not an independently audited messenger. The SDK is an independent Signal Protocol implementation, not the official Signal Messenger client library. A compromised browser, malicious same origin JavaScript, compromised hosting account or malicious application update can expose message plaintext or use local keys. The current chat UI does not expose a safety number or contact identity verification flow, so users cannot independently confirm a contact's Signal identity through the interface yet. Do not use this prototype for highly sensitive communications until identity verification is added and an independent security review is completed.
 
 ## Deployment
 
