@@ -8,7 +8,7 @@ const os=require("node:os")
 const path=require("node:path")
 
 let server,base,dir,port
-const accounts=[]
+const accounts=[]\nlet alice,bob,outsider,conversationId
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function request(route,{method="GET",body,cookie,origin}={}){
     const headers={}
@@ -59,7 +59,7 @@ test("security headers and health endpoint",async()=>{
 test("registration validates input and protects passwords with session cookies",async()=>{
     let result=await request("/api/register",{method:"POST",body:{username:"ab",password:"short"}})
     assert.equal(result.response.status,400)
-    const user=await register("security_user_a")
+    const user=alice=await register("security_user_a")
     assert.match(user.publicName,/^user_[a-f0-9]{10}$/)
     assert.match(user.cookie,/^uchat_session=/)
     result=await request("/api/me",{cookie:user.cookie})
@@ -95,15 +95,15 @@ test("users cannot start conversations with themselves",async()=>{
     assert.equal(result.response.status,400)
 })
 test("direct conversations are private and idempotent",async()=>{
-    const alice=accounts[0],bob=await register("security_user_b")
+    alice=accounts[0];bob=await register("security_user_b")
     const first=await request("/api/conversations",{method:"POST",cookie:alice.cookie,origin:base,body:{publicName:bob.publicName}})
     const second=await request("/api/conversations",{method:"POST",cookie:alice.cookie,origin:base,body:{publicName:bob.publicName}})
     assert.equal(first.response.status,200)
     assert.equal(second.data.conversation.id,first.data.conversation.id)
-    const outsider=await register("security_outsider")
+    outsider=await register("security_outsider")
     const denied=await request("/api/conversations/"+first.data.conversation.id+"/messages",{cookie:outsider.cookie})
     assert.equal(denied.response.status,404)
-    return {alice,bob,outsider,id:first.data.conversation.id}
+    conversationId=first.data.conversation.id
 })
 test("device public keys are registered once and cannot be silently replaced",async()=>{
     const alice=accounts[0]
@@ -116,7 +116,7 @@ test("device public keys are registered once and cannot be silently replaced",as
     assert.equal(result.response.status,409)
 })
 test("key envelopes require both members and cannot be overwritten",async()=>{
-    const alice=accounts[0],bob=accounts[1]
+    const alice=accounts[0],bob
     const created=await request("/api/conversations",{method:"POST",cookie:alice.cookie,origin:base,body:{publicName:bob.publicName}})
     const id=created.data.conversation.id
     const envelopes=[{publicName:alice.publicName,envelope:Buffer.alloc(384,7).toString("base64")},{publicName:bob.publicName,envelope:Buffer.alloc(384,8).toString("base64")}]
@@ -130,7 +130,7 @@ test("key envelopes require both members and cannot be overwritten",async()=>{
     assert.equal(own.data.envelope,envelopes[1].envelope)
 })
 test("message API rejects malformed payloads and non members",async()=>{
-    const alice=accounts[0],bob=accounts[1],outsider=accounts[2]
+    const alice=accounts[0]
     const created=await request("/api/conversations",{method:"POST",cookie:alice.cookie,origin:base,body:{publicName:bob.publicName}})
     const id=created.data.conversation.id
     let result=await request("/api/conversations/"+id+"/messages",{method:"POST",cookie:alice.cookie,origin:base,body:{ciphertext:"not base64 !",nonce:"x",protocolVersion:"bad"}})
@@ -139,7 +139,7 @@ test("message API rejects malformed payloads and non members",async()=>{
     assert.equal(result.response.status,404)
 })
 test("valid encrypted payloads are delivered only to conversation members",async()=>{
-    const alice=accounts[0],bob=accounts[1]
+    const alice=accounts[0]
     const created=await request("/api/conversations",{method:"POST",cookie:alice.cookie,origin:base,body:{publicName:bob.publicName}})
     const id=created.data.conversation.id
     const payload={ciphertext:Buffer.from("opaque encrypted payload").toString("base64"),nonce:Buffer.alloc(12,3).toString("base64"),protocolVersion:"uchat-aesgcm-v1"}
