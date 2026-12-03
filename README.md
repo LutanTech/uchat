@@ -25,3 +25,19 @@ Set `DATABASE` to an absolute SQLite database path when needed. Set `NODE_ENV=pr
 ## Security status
 
 This is the initial application foundation, not a completed end to end encrypted messenger. The message schema stores ciphertext only, but the cryptographic client protocol, device key management, attachments, account recovery and independent security review still need to be implemented before private messaging is enabled.
+
+## Messaging API
+
+All messaging endpoints require an authenticated session. Conversations are direct one to one conversations addressed through a recipient's public name. The private login username is never used for discovery.
+
+- `GET /api/users/search?q=user_ab12` searches public names.
+- `POST /api/conversations` with `{ "publicName": "user_ab12..." }` creates or returns a direct conversation.
+- `GET /api/conversations` lists the signed in user's conversations.
+- `GET /api/conversations/:id/messages` loads encrypted message records. Supports `before` and `limit`.
+- `POST /api/conversations/:id/messages` stores a message payload: `{ "ciphertext": "...", "nonce": "...", "protocolVersion": "..." }`.
+- `POST /api/conversations/:id/receipts` accepts `{ "messageIds": ["..."], "status": "delivered" }` or `"read"`.
+
+Socket.IO authenticates using the session cookie. Clients receive `message:new` and `message:receipt` events. A client may join an authorized conversation room with `conversation:join`.
+
+**Encryption status:** the server stores opaque ciphertext and nonce values, but this release does not yet provide a client side encryption implementation, key exchange, device key storage, or verified end to end encryption. Do not send plaintext in the ciphertext field. The browser encryption layer must be implemented before treating private messaging as end to end encrypted.
+
