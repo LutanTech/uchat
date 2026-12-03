@@ -116,7 +116,7 @@ test("device public keys are registered once and cannot be silently replaced",as
     assert.equal(result.response.status,409)
 })
 test("key envelopes require both members and cannot be overwritten",async()=>{
-    const alice=accounts[0],bob
+    const alice=accounts[0]
     const created=await request("/api/conversations",{method:"POST",cookie:alice.cookie,origin:base,body:{publicName:bob.publicName}})
     const id=created.data.conversation.id
     const envelopes=[{publicName:alice.publicName,envelope:Buffer.alloc(384,7).toString("base64")},{publicName:bob.publicName,envelope:Buffer.alloc(384,8).toString("base64")}]
