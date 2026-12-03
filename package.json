@@ -24,5 +24,8 @@
     "@open-e2ee/signal-protocol-sdk": "15.0.0",
     "idb": "^8.0.3",
     "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
   }
 }
