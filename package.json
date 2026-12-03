@@ -1,17 +1,23 @@
 {
-  "name":"uchat",
-  "version":"1.0.0",
-  "private":true,
-  "main":"index.js",
-  "scripts":{"start":"node index.js"},
-  "engines":{"node":">=20"},
-  "dependencies":{
-    "argon2":"^0.44.0",
-    "dotenv":"^17.2.1",
-    "express":"^5.1.0",
-    "express-rate-limit":"^8.1.0",
-    "helmet":"^8.1.0",
-    "socket.io":"^4.8.1",
-    "sqlite3":"^5.1.7"
+  "name": "uchat",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js",
+    "security:test": "node --test test/security.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "argon2": "^0.44.0",
+    "dotenv": "^17.2.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "socket.io": "^4.8.1",
+    "sqlite3": "^5.1.7"
   }
 }
