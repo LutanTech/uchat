@@ -98,6 +98,9 @@ class UChatRelay{
         return devices.map(device=>({...device,encryptedDeviceName:device.encryptedDeviceName?base64ToBuffer(device.encryptedDeviceName):undefined}))
     }
     async registerDevice(userId,device){
+        if(userId!==this.userId)throw new Error("You can only register a device for your signed in account.")
+        const existing=await this.getDevices(userId)
+        if(existing.length)return existing[0].deviceId
         const {deviceId}=await this.request("/e2ee/devices",{method:"POST",body:JSON.stringify({userId,deviceType:device.deviceType||"web",encryptedDeviceName:device.encryptedDeviceName?bytesToBase64(device.encryptedDeviceName):undefined})})
         return deviceId
     }
@@ -229,7 +232,8 @@ export async function createUChatE2EE(userId,socket,onMessage){
         try{
             storage=await indexedDbStore()
             const relay=new UChatRelay(userId,socket)
-            const client=await createSignalProtocolClient({identity:{userId},adapters:{storage,relay}})
+            const deviceId=await relay.registerDevice(userId,{deviceType:"web"})
+            const client=await createSignalProtocolClient({identity:{userId,deviceId},adapters:{storage,relay}})
             if(onMessage)client.registerHook("onMessageDecrypted",onMessage)
             await client.syncToServer()
             client.startRelaySubscription()
