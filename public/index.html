@@ -35,26 +35,27 @@
         </nav>
       </div>
 
-      <div class="top-actions flex items-center gap-2.5">
-        <a href="/chat" class="button quiet mobile-messages-link" aria-label="Open messages"><i class="fas fa-comment-dots"></i><span>Messages</span></a>
-        <button id="openAccountOverlay" type="button" class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-200 transition">
-          <i class="fas fa-user-shield text-violet-400"></i>
-          <span id="identity" class="identity" hidden></span>
-          <span id="identityFallback">Account</span>
-        </button>
-
-        <button id="openSettingsOverlay" type="button" title="Settings" aria-label="Settings" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white flex items-center justify-center transition">
-          <i class="fas fa-sliders-h text-sm"></i>
-        </button>
-
-        <button id="logout" class="button quiet px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition flex items-center gap-1.5" hidden>
-          <i class="fas fa-sign-out-alt"></i> Sign out
-        </button>
-
-        <button id="openAuth" class="button px-4 py-2 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-violet-600/25 transition flex items-center gap-2" type="button">
-          <i class="fas fa-sign-in-alt"></i> Sign in
-        </button>
-      </div>
+      <div class="top-actions home-top-actions">
+        <a href="/chat" class="home-nav-mobile"><i class="fas fa-comment-dots"></i><span>Messages</span></a>
+        <div class="activity-wrap">
+          <button id="notificationButton" class="activity-button" type="button" aria-label="Activity" aria-expanded="false" aria-controls="notificationPanel" hidden><i class="far fa-bell"></i><span id="notificationCount" class="count-badge" hidden>0</span></button>
+          <section id="notificationPanel" class="notification-panel" hidden aria-label="Activity">
+            <div class="activity-panel-head"><div><strong>Activity</strong><span>Updates and replies</span></div><button type="button" id="closeActivity" aria-label="Close activity"><i class="fas fa-times"></i></button></div>
+            <div id="notificationItems" class="notification-items"><div class="empty">No activity yet.</div></div>
+          </section>
+        </div>
+        <div class="profile-wrap">
+          <button id="profileMenuButton" class="profile-trigger" type="button" aria-expanded="false" aria-controls="profileMenu" hidden><span class="profile-avatar"><i class="fas fa-user"></i></span><span id="identity" class="identity">Account</span><i class="fas fa-chevron-down profile-chevron"></i></button>
+          <div id="profileMenu" class="profile-menu" hidden>
+            <div class="profile-menu-label">YOUR ACCOUNT</div>
+            <button id="openAccountOverlay" type="button"><i class="fas fa-user-circle"></i> Account profile</button>
+            <button id="openSettingsOverlay" type="button"><i class="fas fa-sliders-h"></i> Settings</button>
+            <div class="profile-menu-divider"></div>
+            <button id="logout" class="profile-logout" type="button" hidden><i class="fas fa-sign-out-alt"></i> Sign out</button>
+          </div>
+        </div>
+        <button id="openAuth" class="home-signin" type="button"><i class="fas fa-sign-in-alt"></i><span>Sign in</span></button>
+      </div>      </div>
     </div>
   </header>
 
@@ -77,7 +78,7 @@
       <div class="privacy-note p-4 rounded-2xl bg-[#151226] border border-white/10 flex items-start gap-3.5 shadow-inner">
         <span class="dot mt-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-400/20 shrink-0"></span>
         <div class="text-sm text-slate-300 leading-snug">
-          Your login username stays private. Your public name is randomly generated.
+          Choose a public username people can use to find you. Your login username stays private.
         </div>
       </div>
 
@@ -155,14 +156,8 @@
     <p id="authDescription" class="muted text-xs text-slate-400 mb-5">Your username and password are private.</p>
 
     <form id="authForm" class="space-y-4">
-      <div>
-        <label for="username" class="block text-xs font-semibold text-slate-300 mb-1.5">Username</label>
-        <div class="relative">
-          <i class="fas fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-          <input id="username" name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white focus:outline-none focus:border-violet-500">
-        </div>
-      </div>
-
+      <div><label for="username" class="block text-xs font-semibold text-slate-300 mb-1.5">Login username</label><div class="relative"><i class="fas fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i><input id="username" name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white focus:outline-none focus:border-violet-500"></div><p class="mt-1.5 text-[11px] text-slate-500">Private. Used only to sign in.</p></div>
+      <div id="publicUsernameGroup" hidden><label for="publicUsername" class="block text-xs font-semibold text-slate-300 mb-1.5">Public username</label><div class="relative"><span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-violet-400 text-sm">@</span><input id="publicUsername" name="publicUsername" autocomplete="off" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" placeholder="lutan_678f" class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white focus:outline-none focus:border-violet-500"></div><p class="mt-1.5 text-[11px] text-slate-500">This is how other people find you.</p></div>
       <div>
         <label for="password" class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
         <div class="relative">
@@ -187,7 +182,7 @@
           <i class="fas fa-id-badge text-lg"></i>
         </div>
         <div>
-          <p class="text-[10px] font-bold uppercase tracking-widest text-violet-400">IDENTITY & KEYS</p>
+          <p class="text-[10px] font-bold uppercase tracking-widest text-violet-400">YOUR ACCOUNT</p>
           <h3 class="text-lg font-bold text-white">Account Profile</h3>
         </div>
       </div>
@@ -197,17 +192,9 @@
     </div>
 
     <div class="py-5 space-y-4">
-      <div class="p-4 rounded-2xl bg-black/30 border border-white/10 flex items-center justify-between gap-3">
-        <div>
-          <div class="text-[11px] uppercase tracking-wider text-slate-400">Public name</div>
-          <div id="overlayPublicHandle" class="text-base font-bold text-white mt-0.5">Anonymous Alias</div>
-        </div>
-        <button id="copyPublicIdBtn" type="button" class="px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/30 text-violet-300 text-xs font-semibold flex items-center gap-1.5 transition">
-          <i class="fas fa-copy"></i> Copy ID
-        </button>
-      </div>
-
-      <div class="p-4 rounded-2xl bg-black/30 border border-white/10 space-y-2">
+      <form id="profileUsernameForm" class="profile-username-form"><label for="profileUsername">Public username</label><div class="profile-username-field"><span>@</span><input id="profileUsername" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required><button type="submit">Save</button></div><p>People use this username to find you. Your login username stays private.</p></form>
+      <div class="profile-public-id"><span>Your public username</span><strong id="overlayPublicHandle">@username</strong><button id="copyPublicIdBtn" type="button"><i class="fas fa-copy"></i> Copy</button></div>
+      <div class="p-4 rounded-2xl bg-black/30 border border-white/10 space-y-2">      <div class="p-4 rounded-2xl bg-black/30 border border-white/10 space-y-2">
         <div class="flex items-center justify-between">
           <span class="text-xs font-semibold text-slate-300 flex items-center gap-2">
             <i class="fas fa-fingerprint text-emerald-400"></i> Security code
