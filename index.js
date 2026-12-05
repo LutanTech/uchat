@@ -31,7 +31,6 @@ app.use(express.urlencoded({extended:false,limit:"16kb"}))
 app.use(express.static(path.join(__dirname,"public"),{index:false,fallthrough:true}))
 
 function hashToken(token){return crypto.createHash("sha256").update(token).digest("hex")}
-function makePublicName(){return "user_"+crypto.randomBytes(5).toString("hex")}
 function validUsername(value){return typeof value==="string"&&/^[A-Za-z0-9_]{3,24}$/.test(value)}
 function validPassword(value){return typeof value==="string"&&value.length>=10&&value.length<=128}
 function sameOrigin(req,res,next){
@@ -130,21 +129,16 @@ app.delete("/api/admin/users/:id",requireAdmin,sameOrigin,async(req,res,next)=>{
 app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
     try{
         const username=String(req.body.username||"").trim()
+        const publicName=String(req.body.publicName||"").trim().replace(/^@/,"").toLowerCase()
         const password=req.body.password
-        if(!validUsername(username))return res.status(400).json({error:"Choose a username of 3 to 24 characters using letters, numbers or underscores."})
+        if(!validUsername(username))return res.status(400).json({error:"Your login username must be 3 to 24 characters and use letters, numbers or underscores."})
+        if(!validUsername(publicName))return res.status(400).json({error:"Your public username must be 3 to 24 characters and use letters, numbers or underscores."})
         if(!validPassword(password))return res.status(400).json({error:"Password must contain between 10 and 128 characters."})
-        const existing=await get("SELECT id FROM users WHERE username=? COLLATE NOCASE",[username])
-        if(existing)return res.status(409).json({error:"That username is already taken."})
+        if(await get("SELECT id FROM users WHERE username=? COLLATE NOCASE",[username]))return res.status(409).json({error:"That login username is already taken."})
+        if(await get("SELECT id FROM users WHERE public_name=? COLLATE NOCASE",[publicName]))return res.status(409).json({error:"That public username is already taken."})
         const passwordHash=await argon2.hash(password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
-        let publicName
-        for(let i=0;i<5;i++){
-            publicName=makePublicName()
-            if(!await get("SELECT id FROM users WHERE public_name=?",[publicName]))break
-            publicName=null
-        }
-        if(!publicName)return res.status(503).json({error:"Could not create a public name. Please retry."})
         const created=await run("INSERT INTO users(username,password,public_name,protocol_id) VALUES(?,?,?,?)",[username,passwordHash,publicName,crypto.randomUUID()])
-        await issueSession(created.id,res)
+        await issueSession(created.id,res)        await issueSession(created.id,res)
         res.status(201).json({success:true,user:{username,publicName,protocolId:await get("SELECT protocol_id FROM users WHERE id=?",[created.id]).then(row=>row.protocol_id)}})
     }catch(error){next(error)}
 })
@@ -184,6 +178,15 @@ app.post("/api/logout",sameOrigin,async(req,res,next)=>{
 })
 
 app.get("/api/me",requireAuth,(req,res)=>res.json({user:{username:req.user.username,publicName:req.user.public_name,protocolId:req.user.protocol_id}}))
+app.put("/api/profile/username",requireAuth,sameOrigin,async(req,res,next)=>{
+    try{
+        const publicName=String(req.body.publicName||"").trim().replace(/^@/,"").toLowerCase()
+        if(!validUsername(publicName))return res.status(400).json({error:"Use 3 to 24 letters, numbers or underscores."})
+        if(await get("SELECT id FROM users WHERE public_name=? COLLATE NOCASE AND id<>?",[publicName,req.user.user_id]))return res.status(409).json({error:"That public username is already taken."})
+        await run("UPDATE users SET public_name=? WHERE id=?",[publicName,req.user.user_id])
+        res.json({success:true,publicName})
+    }catch(error){next(error)}
+})
 
 app.get("/api/posts",requireAuth,async(req,res,next)=>{
     try{
