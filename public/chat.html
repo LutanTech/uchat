@@ -56,6 +56,7 @@
               <span id="identity" class="identity" hidden></span>
               <span id="identityFallback">Account</span>
             </button>
+            <button id="openBlockedUsers" class="button quiet menu-item" type="button"><i class="fas fa-user-slash"></i><span>Blocked users</span></button>
             <button id="openSettingsOverlay" class="button quiet icon-btn menu-item" type="button" title="Settings" aria-label="Settings">
               <i class="fas fa-cog"></i><span class="mobile-label">Settings</span>
             </button>
@@ -243,6 +244,18 @@
     <div class="dialog-foot">
       <button type="button" data-close-dialog="settingsOverlay" class="button">Apply</button>
     </div>
+  </dialog>
+
+  <dialog id="blockedUsersDialog" class="overlay-dialog">
+    <div class="dialog-head">
+      <div class="dialog-title-group">
+        <i class="fas fa-user-slash"></i>
+        <div><p class="eyebrow">ACCOUNT PRIVACY</p><h3>Blocked users</h3></div>
+      </div>
+      <button type="button" data-close-dialog="blockedUsersDialog" class="close" aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div id="blockedUsersList" class="dialog-body"><div class="empty">Loading blocked users…</div></div>
+    <div class="dialog-foot"><button type="button" data-close-dialog="blockedUsersDialog" class="button quiet">Close</button></div>
   </dialog>
 
   <div id="toast" class="toast" role="status"></div>
