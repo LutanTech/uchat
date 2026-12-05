@@ -45,6 +45,7 @@ async function setupSignal(){
         console.debug("[UChat][E2EE] Decrypted incoming envelope",{senderId:message?.senderId,messageId:message?.messageId})
         let payload
         try{payload=typeof message.content==="string"?JSON.parse(message.content):message.content}catch(error){logError("incoming-payload-parse",error,{messageId:message?.messageId,contentType:typeof message?.content,contentLength:typeof message?.content==="string"?message.content.length:null});return}
+        if(payload?.dataMessage&&typeof payload.dataMessage==="object")payload=payload.dataMessage
         if(!payload||typeof payload.body!=="string"||typeof payload.conversationId!=="string"){
             console.warn("[UChat][E2EE] Decrypted message has an invalid application payload",{messageId:message?.messageId,contentType:typeof message?.content,contentLength:typeof message?.content==="string"?message.content.length:null,payloadType:typeof payload,payloadKeys:payload&&typeof payload==="object"?Object.keys(payload).join(","): "",nestedKeys:payload&&typeof payload==="object"?JSON.stringify(Object.fromEntries(Object.entries(payload).filter(([,value])=>value&&typeof value==="object"&&!Array.isArray(value)).map(([key,value])=>[key,Object.keys(value)]))):null,hasBody:typeof payload?.body==="string",conversationIdType:typeof payload?.conversationId})
             return
