@@ -1,47 +1,122 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <script src="../scripts/tailwind.js"></script>
-    <link rel="stylesheet" href="../css/base.css">
-    <title>Chat</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" rel="stylesheet">
-    <style>
-        *{
-            font-family:'Lucida Sans', 'Lucida Sans Regular', 'Lucida Grande', 'Lucida Sans Unicode', Geneva, Verdana, sans-serif ;
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="../css/base.css">
+  <title>Create Account | UChat</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
+  <style>
+    dialog::backdrop {
+      background: rgba(5, 4, 12, 0.8);
+      backdrop-filter: blur(8px);
+    }
+  </style>
 </head>
-<body style="background-image: url(../bgs/bg-1.png);" class="p-2 bg-black text-white flex w-[100vw] h-[100vh] flex-col gap-4 justify-around items-center">
-    <main class="rounded-xl max-w-[400px] max-h-0 h-[80%] min-h-[300px] flex flex-col  flex-grow-1 h-full w-full p-2 bg-white/60">
+<body style="background-image: url(../bgs/bg-1.png);" class="min-h-screen w-full bg-[#0b0914] bg-cover bg-center bg-no-repeat text-white flex flex-col justify-between p-4 antialiased">
 
-        <div class="header text-black p-2">
-            <h2 class="font-bold text-lg text-white text-center mt-4">Sign Up</h2>
+  <header class="max-w-5xl w-full mx-auto flex items-center justify-between py-2">
+    <a href="/" class="text-xl font-extrabold tracking-tight text-white flex items-center gap-2 bg-black/40 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/10">
+      <i class="fas fa-ghost text-violet-400"></i>
+      <span>u<span class="text-violet-400">chat</span></span>
+    </a>
+    <button type="button" onclick="document.getElementById('privacyOverlay').showModal()" class="px-3.5 py-2 rounded-xl bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-2 transition">
+      <i class="fas fa-shield-alt text-emerald-400"></i>
+      <span>Privacy & Security</span>
+    </button>
+  </header>
+
+  <main class="w-full max-w-md mx-auto my-auto rounded-3xl bg-[#131022]/85 backdrop-blur-xl border border-white/15 p-7 sm:p-8 shadow-2xl">
+    <div class="text-center mb-7">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-white text-xl shadow-lg shadow-violet-600/30 mb-4">
+        <i class="fas fa-user-plus"></i>
+      </div>
+      <p class="text-[11px] font-bold uppercase tracking-widest text-violet-400">ANONYMOUS BY DESIGN</p>
+      <h2 class="font-extrabold text-2xl text-white mt-1">Create an account</h2>
+      <p class="text-xs text-slate-400 mt-1.5">Your login username stays private. You will receive a random public handle.</p>
+    </div>
+
+    <form action="/sign-up" method="post" class="register-form flex flex-col gap-4">
+      <div class="form-div">
+        <label for="usn" class="block text-xs font-semibold text-slate-300 mb-1.5">Private Username</label>
+        <div class="relative">
+          <div class="icon absolute text-slate-400 top-1/2 -translate-y-1/2 left-3.5 pointer-events-none">
+            <i class="fas fa-user"></i>
+          </div>
+          <input type="text" name="usn" id="usn" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required placeholder="Choose a login username" class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition">
         </div>
-        <div class="form mt-8 flex flex-col justify-center items-center">
-            <form action="/sign-up" method="post" class="register-form flex flex-col gap-6 justify-between items-center gap-1">
-                <div class="form-div relative">
-                    <div class="icon absolute text-black top-[20%] left-[15px] pointer-events-none">
-                        <i class="fas fa-user-circle">🔒</i>
-                    </div>
-                    <input type="text" style="padding-left: 40px;" name="usn" id="usn" autocomplete="usn" placeholder="Username" class="border border-blue-400/50 bg-none rounded-sm outline-none text-blue-600 hover:outline-blue-400/40 p-2">
-                </div>
-                <div class="form-div relative">
-                    <div class="icon absolute text-black top-[20%] left-[15px] pointer-events-none">
-                        <i class="fas fa-user-circle">🔑</i>
-                    </div>
-                    <input type="password" style="padding-left: 40px;" name="pwd" id="pwd" autocomplete="pwd" aria-autocomplete="none" placeholder="******" class="border border-blue-400/50 bg-none rounded-sm outline-none text-blue-600 hover:outline-blue-400/40 p-2">
-                </div>
-                <div class="controls">
-                    <button type="submit" class="bg-blue-800/50 py-2 px-2.5 rounded-sm text-blue-100">Sign Up</button>
-                </div>
-            </form>
+      </div>
+
+      <div class="form-div">
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="pwd" class="block text-xs font-semibold text-slate-300">Password</label>
+          <span class="text-[11px] text-slate-500">Min. 10 characters</span>
         </div>
+        <div class="relative">
+          <div class="icon absolute text-slate-400 top-1/2 -translate-y-1/2 left-3.5 pointer-events-none">
+            <i class="fas fa-key"></i>
+          </div>
+          <input type="password" name="pwd" id="pwd" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="••••••••••••" class="w-full pl-10 pr-10 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 transition">
+          <button type="button" id="togglePwd" aria-label="Show password" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">
+            <i class="fas fa-eye"></i>
+          </button>
+        </div>
+      </div>
 
+      <div class="controls pt-2">
+        <button type="submit" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/25 flex items-center justify-center gap-2 transition">
+          <i class="fas fa-arrow-right"></i>
+          <span>Sign Up</span>
+        </button>
+      </div>
+    </form>
 
+    <div class="mt-6 pt-5 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
+      <span>Already registered?</span>
+      <a href="/" class="text-violet-400 hover:text-violet-300 font-semibold flex items-center gap-1">
+        <span>Sign in</span> <i class="fas fa-chevron-right text-[10px]"></i>
+      </a>
+    </div>
+  </main>
 
+  <footer class="text-center text-[11px] text-slate-400 py-2">
+    <i class="fas fa-lock text-emerald-400 mr-1"></i> End-to-end encrypted messaging • 24-hour self-destructing public wall
+  </footer>
 
-    </main>
+  <dialog id="privacyOverlay" class="w-full max-w-md rounded-3xl bg-[#161229] text-slate-100 border border-white/15 p-6 shadow-2xl">
+    <div class="flex items-center justify-between pb-4 border-b border-white/10">
+      <div class="flex items-center gap-2.5">
+        <i class="fas fa-user-secret text-violet-400 text-lg"></i>
+        <h3 class="text-base font-bold text-white">How Your Identity Works</h3>
+      </div>
+      <button type="button" onclick="document.getElementById('privacyOverlay').close()" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="py-4 space-y-3 text-xs text-slate-300 leading-relaxed">
+      <div class="p-3.5 rounded-2xl bg-black/30 border border-white/10 flex gap-3">
+        <i class="fas fa-mask text-violet-400 mt-0.5"></i>
+        <div><strong class="text-white block">Separated Identities</strong>Your login username is never shown publicly. Other users only see your randomly assigned public ID.</div>
+      </div>
+      <div class="p-3.5 rounded-2xl bg-black/30 border border-white/10 flex gap-3">
+        <i class="fas fa-key text-emerald-400 mt-0.5"></i>
+        <div><strong class="text-white block">Device-Bound Encryption</strong>Encryption keys are generated in your browser so private chats stay between you and your recipient.</div>
+      </div>
+    </div>
+    <div class="pt-3 border-t border-white/10 flex justify-end">
+      <button type="button" onclick="document.getElementById('privacyOverlay').close()" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white">Got it</button>
+    </div>
+  </dialog>
+
+  <script>
+    const pwdInput = document.getElementById('pwd');
+    const togglePwd = document.getElementById('togglePwd');
+    togglePwd?.addEventListener('click', () => {
+      const isHidden = pwdInput.type === 'password';
+      pwdInput.type = isHidden ? 'text' : 'password';
+      togglePwd.innerHTML = isHidden ? '<i class="fas fa-eye-slash"></i>' : '<i class="fas fa-eye"></i>';
+    });
+  </script>
 </body>
 </html>
