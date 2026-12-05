@@ -5,18 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#050706">
   <title>UChat Admin</title>
-  <script src="scripts/tailwind.js"></script>
-  <link rel="stylesheet" href="fa.css">
+  <link rel="stylesheet" href="/tailwind.css">
+  <link rel="stylesheet" href="/fa.css">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/admin.css">
   <script src="/admin.js" defer></script>
-  <style>
-    dialog::backdrop {
-      background: rgba(2, 4, 3, 0.82);
-      backdrop-filter: blur(8px);
-    }
-  </style>
-</head>
+  <script src="/admin-ui.js" defer></script>
+  </head>
 <body class="admin-page min-h-screen bg-[#050706] text-slate-100 antialiased flex flex-col">
 
   <header class="topbar sticky top-0 z-40 border-b border-emerald-500/15 bg-[#080c0a]/90 backdrop-blur-md">
@@ -148,10 +143,5 @@
     </div>
   </dialog>
 
-  <script>
-    document.getElementById('openAdminSettings')?.addEventListener('click', () => {
-      document.getElementById('adminSettingsOverlay').showModal();
-    });
-  </script>
-</body>
+  </body>
 </html>
