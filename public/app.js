@@ -140,6 +140,7 @@ postsEl.addEventListener("click",async event=>{const button=event.target.closest
 $("#userSearch").addEventListener("submit",async event=>{event.preventDefault();const query=$("#searchUser").value.trim();if(query.length<3)return;try{await findUsers(query)}catch(error){toast(error.message)}})
 $("#searchResults").addEventListener("click",async event=>{const button=event.target.closest("[data-user]");if(!button)return;try{await createConversation(button.dataset.user);$("#searchResults").innerHTML="";$("#searchUser").value=""}catch(error){toast(error.message)}})
 $("#conversationList").addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
+$("#messageInput").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){event.preventDefault();$("#messageForm").requestSubmit()}})
 $("#messageForm").addEventListener("submit",async event=>{
     event.preventDefault()
     const input=$("#messageInput"),body=input.value.trim(),button=event.submitter||$("#messageForm button")
