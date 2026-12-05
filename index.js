@@ -7,7 +7,7 @@ const {Server}=require("socket.io")
 const {rateLimit}=require("express-rate-limit")
 const helmet=require("helmet")
 const argon2=require("argon2")
-const {run,get,all,initializeDatabase}=require("./lib/database")
+const {run,get,all,initializeDatabase,databaseFile}=require("./lib/database")
 const {createMessagingRouter,attachMessagingSockets}=require("./lib/messaging")
 const {createE2EERelayRouter}=require("./lib/e2ee-relay")
 
@@ -104,8 +104,12 @@ app.post("/api/admin/logout",sameOrigin,(req,res)=>{
 app.get("/api/admin/session",requireAdmin,(req,res)=>res.json({authenticated:true}))
 app.get("/api/admin/users",requireAdmin,async(req,res,next)=>{
     try{
-        const users=await all("SELECT u.id,u.username,u.public_name,u.protocol_id,u.created_at,u.last_login_at,u.active,(SELECT COUNT(*) FROM e2ee_devices d WHERE d.user_id=u.id) AS device_count FROM users u ORDER BY u.created_at DESC")
-        res.json({users})
+        const [users,count]=await Promise.all([
+            all("SELECT u.id,u.username,u.public_name,u.protocol_id,u.created_at,u.last_login_at,u.active,(SELECT COUNT(*) FROM e2ee_devices d WHERE d.user_id=u.id) AS device_count FROM users u ORDER BY u.created_at DESC"),
+            get("SELECT COUNT(*) AS total FROM users")
+        ])
+        res.set("Cache-Control","no-store")
+        res.json({users,total:Number(count?.total||0),database:path.basename(databaseFile)})
     }catch(error){next(error)}
 })
 app.delete("/api/admin/users/:id",requireAdmin,sameOrigin,async(req,res,next)=>{
