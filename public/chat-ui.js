@@ -113,8 +113,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const resizeInput = () => {
     if (!messageInput) return;
-    messageInput.style.height = "auto";
-    messageInput.style.height = `${Math.min(messageInput.scrollHeight, 128)}px`;
+    const computed = getComputedStyle(messageInput);
+    const lineHeight = parseFloat(computed.lineHeight) || 19;
+    const padding = (parseFloat(computed.paddingTop) || 0) + (parseFloat(computed.paddingBottom) || 0);
+    messageInput.rows = Math.max(1, Math.min(6, Math.ceil((messageInput.scrollHeight - padding) / lineHeight)));
   };
 
   messageInput?.addEventListener("input", resizeInput);
@@ -128,7 +130,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   messageForm?.addEventListener("submit", () => {
     setTimeout(() => {
-      if (messageInput) messageInput.style.height = "auto";
+      if (messageInput) messageInput.rows = 1;
     }, 0);
   });
 
