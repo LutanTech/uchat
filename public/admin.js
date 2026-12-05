@@ -33,7 +33,8 @@ async function loadAccounts(){
         const data=await request("/api/admin/users")
         accounts=data.users||[]
         renderAccounts()
-        $("#adminStatus").textContent=accounts.length+" accounts loaded"
+        $("#accountCount").textContent=Number(data.total??accounts.length)
+        $("#adminStatus").textContent=Number(data.total??accounts.length)+" accounts in "+(data.database||"active database")+" · "+accounts.length+" records returned"
     }catch(error){
         $("#adminStatus").textContent=error.message
         if(error.message.includes("Admin sign in"))showLogin()
