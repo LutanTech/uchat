@@ -138,7 +138,7 @@ app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
         if(await get("SELECT id FROM users WHERE public_name=? COLLATE NOCASE",[publicName]))return res.status(409).json({error:"That public username is already taken."})
         const passwordHash=await argon2.hash(password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
         const created=await run("INSERT INTO users(username,password,public_name,protocol_id) VALUES(?,?,?,?)",[username,passwordHash,publicName,crypto.randomUUID()])
-        await issueSession(created.id,res)        await issueSession(created.id,res)
+        await issueSession(created.id,res)
         res.status(201).json({success:true,user:{username,publicName,protocolId:await get("SELECT protocol_id FROM users WHERE id=?",[created.id]).then(row=>row.protocol_id)}})
     }catch(error){next(error)}
 })
