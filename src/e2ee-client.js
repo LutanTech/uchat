@@ -54,7 +54,7 @@ export async function loadAppMessages(conversationId){
         try{
             const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(base64ToBuffer(record.iv))},key,base64ToBuffer(record.ciphertext))
             messages.push(JSON.parse(new TextDecoder().decode(clear)))
-        }catch(error){console.warn("[UChat E2EE] A local message could not be opened:",error)}
+        }catch(error){console.error("[UChat E2EE] A local message could not be opened:",error)}
     }
     return messages.sort((a,b)=>a.receivedAt-b.receivedAt)
 }
@@ -194,7 +194,7 @@ class UChatRelay{
                 for(const envelope of envelopes)await deliver(envelope)
             }catch(error){
                 this.setState("reconnecting","error")
-                console.warn("[UChat E2EE] Relay polling failed:",error.message)
+                console.error("[UChat E2EE] Relay polling failed:",error.message)
             }
         }
         this.socket?.on("e2ee:envelope",onSocketEnvelope)
