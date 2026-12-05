@@ -1168,3 +1168,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .conversation-context-menu button.danger{color:#fb8799}
 .conversation-context-menu button.danger i{color:#fb7185}
 @media(max-width:767px){.conversation-menu-trigger{width:36px;height:38px;opacity:1}.conversation-context-menu{width:min(210px,calc(100vw - 42px))}}
+
+.mobile-messages-link{display:none}
+@media(max-width:767px){.mobile-messages-link{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;font-size:12px}.mobile-messages-link i{font-size:14px}}
+@media(min-width:768px){.mobile-messages-link{display:none}}
