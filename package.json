@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "build": "esbuild src/e2ee-client.js --bundle --format=iife --global-name=UChatE2EE --outfile=public/e2ee.js --platform=browser --target=es2022",
+    "build": "tailwindcss -i ./src/tailwind.css -o ./public/tailwind.css --content \"./public/**/*.{html,js}\" --minify && esbuild src/e2ee-client.js --bundle --format=iife --global-name=UChatE2EE --outfile=public/e2ee.js --platform=browser --target=es2022",
     "postinstall": "npm run build",
     "check": "node --check index.js && node --check lib/database.js && node --check lib/messaging.js && node --check lib/e2ee-relay.js && node --check public/app.js && node --check src/e2ee-client.js",
     "test": "npm run build && npm run check && node --test"
@@ -23,7 +23,8 @@
     "sqlite3": "^6.0.1",
     "@open-e2ee/signal-protocol-sdk": "15.0.0",
     "idb": "^8.0.3",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "tailwindcss": "^3.4.17"
   },
   "overrides": {
     "tar": "^8.0.2"
