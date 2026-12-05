@@ -1172,3 +1172,5 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .mobile-messages-link{display:none}
 @media(max-width:767px){.mobile-messages-link{display:inline-flex;align-items:center;gap:7px;padding:8px 10px;font-size:12px}.mobile-messages-link i{font-size:14px}}
 @media(min-width:768px){.mobile-messages-link{display:none}}
+
+.blocked-user-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(0,0,0,.2)}.blocked-user-row>span{font-size:13px;font-weight:600;overflow-wrap:anywhere}.blocked-user-row .button{flex-shrink:0}
