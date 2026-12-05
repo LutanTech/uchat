@@ -165,7 +165,6 @@ $("#searchResults").addEventListener("click",async event=>{const button=event.ta
 $("#conversationList").addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
 $("#messageInput").addEventListener("input",startTyping)
 $("#messageInput").addEventListener("blur",stopTyping)
-$("#messageInput").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey&&!event.isComposing){event.preventDefault();$("#messageForm").requestSubmit()}})
 $("#messageForm").addEventListener("submit",async event=>{
     event.preventDefault()
     stopTyping()
