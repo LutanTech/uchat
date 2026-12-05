@@ -91,14 +91,14 @@ app.post("/api/admin/login",adminLimit,sameOrigin,async(req,res,next)=>{
         if(!crypto.timingSafeEqual(expected,actual))return res.status(401).json({error:"Invalid admin password."})
         const token=crypto.randomBytes(32).toString("base64url")
         adminSessions.set(hashToken(token),Date.now()+8*60*60*1000)
-        res.cookie(ADMIN_COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/admin",maxAge:8*60*60*1000})
+        res.cookie(ADMIN_COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/",maxAge:8*60*60*1000})
         res.json({success:true})
     }catch(error){next(error)}
 })
 app.post("/api/admin/logout",sameOrigin,(req,res)=>{
     const token=req.cookies?.[ADMIN_COOKIE_NAME]
     if(token)adminSessions.delete(hashToken(token))
-    res.clearCookie(ADMIN_COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/admin"})
+    res.clearCookie(ADMIN_COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/"})
     res.json({success:true})
 })
 app.get("/api/admin/session",requireAdmin,(req,res)=>res.json({authenticated:true}))
