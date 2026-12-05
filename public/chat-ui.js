@@ -15,6 +15,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const soundChimeCheckbox = document.getElementById("optSoundChime");
   const identitySpan = document.getElementById("identity");
   const identityFallback = document.getElementById("identityFallback");
+  const mobileMenu = document.getElementById("mobileTopMenu");
+
+  document.addEventListener("click", (event) => {
+    if (!mobileMenu?.open) return;
+    if (!mobileMenu.contains(event.target) || event.target.closest("button, a")) mobileMenu.removeAttribute("open");
+  });
 
   const syncAccountHandle = () => {
     const value = identitySpan?.textContent?.trim();
