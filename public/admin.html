@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#050706">
+<title>UChat Admin</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="/admin.js" defer></script>
+</head>
+<body class="admin-page">
+<header class="topbar">
+<a class="brand" href="/">u<span>chat</span></a>
+<div class="admin-heading">ADMINISTRATION</div>
+<button id="adminLogout" class="button quiet" type="button" hidden>Sign out</button>
+</header>
+<main class="admin-main">
+<section id="adminLogin" class="admin-panel admin-login">
+<p class="eyebrow">RESTRICTED AREA</p>
+<h1>Admin access</h1>
+<p class="admin-muted">Sign in to manage UChat accounts.</p>
+<form id="adminLoginForm">
+<label for="adminPassword">Admin password</label>
+<input id="adminPassword" type="password" autocomplete="current-password" required>
+<p id="adminLoginError" class="admin-error" role="alert"></p>
+<button class="button" type="submit">Sign in</button>
+</form>
+</section>
+<section id="adminDashboard" hidden>
+<div class="admin-title-row">
+<div><p class="eyebrow">ACCOUNT CONTROL</p><h1>Accounts</h1><p class="admin-muted">Permanently remove test accounts and their associated data.</p></div>
+<div class="admin-total"><strong id="accountCount">0</strong><span>accounts</span></div>
+</div>
+<div class="admin-toolbar">
+<input id="accountSearch" type="search" placeholder="Search username or public name" autocomplete="off">
+<button id="refreshAccounts" class="button quiet" type="button">Refresh</button>
+</div>
+<div id="adminStatus" class="admin-status" role="status"></div>
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th>Account</th><th>Public name</th><th>Created</th><th>Devices</th><th>Status</th><th></th></tr></thead>
+<tbody id="accountRows"><tr><td colspan="6">Loading accounts…</td></tr></tbody>
+</table>
+</div>
+</section>
+</main>
+</body>
+</html>
