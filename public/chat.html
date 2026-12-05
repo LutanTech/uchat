@@ -32,21 +32,21 @@
 <section id="chat" class="chat-shell" hidden>
 <div class="chat-layout">
 <aside class="chat-sidebar">
-<div class="chat-sidebar-head"><div><p class="eyebrow">PRIVATE SPACE</p><h2>Messages</h2></div><span class="secure-label">Encrypted</span></div>
+<div class="chat-sidebar-head"><div><p class="eyebrow">PRIVATE SPACE</p><h2>Messages</h2></div></div>
 <form id="userSearch" class="search-form"><input id="searchUser" placeholder="Enter user ID" autocomplete="off" maxlength="32"><button class="button" type="submit">Find</button></form>
 <div id="searchResults" class="search-results"></div>
 <div id="conversationList" class="conversation-list"><div class="empty">Your conversations will appear here.</div></div>
 </aside>
 <section class="chat-main">
-<div id="chatWelcome" class="chat-welcome"><div class="welcome-mark">u</div><h2>Your conversations, your space.</h2><p>Find someone by their public name to start chatting.</p></div>
+<div id="chatWelcome" class="chat-welcome"><div class="welcome-mark">u</div><h2>Select a conversation</h2><p>Your messages stay between you and the person you choose.</p></div>
 <div id="activeChat" class="active-chat" hidden>
-<header class="active-chat-head"><div><strong id="chatRecipient"></strong><small id="keyFingerprint">Contact identity not verified</small><small id="typingIndicator" class="typing-indicator" hidden>Typing…</small></div><span class="secure-label">Browser encrypted</span></header>
+<header class="active-chat-head"><div><strong id="chatRecipient"></strong></div></header>
 <div id="messages" class="messages"><div class="empty">Loading messages…</div></div>
-<form id="messageForm" class="message-form"><textarea id="messageInput" rows="1" maxlength="12000" placeholder="Write an encrypted message…" required></textarea><button class="button" type="submit">Send</button></form>
+<form id="messageForm" class="message-form"><textarea id="messageInput" rows="1" maxlength="12000" placeholder="Message…" required></textarea><button class="button" type="submit">Send</button></form>
 </div>
 </section>
 </div>
-<p class="encryption-warning">Identity keys are checked automatically between both connected devices. A changed identity blocks verification.</p>
+
 </section>
 <dialog id="authDialog" class="auth-dialog">
 <button id="closeAuth" class="close" aria-label="Close">×</button>
