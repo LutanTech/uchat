@@ -2,8 +2,8 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#100d1d">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b0914">
   <link rel="icon" href="data:,">
   <title>Messages | UChat</title>
   <link rel="stylesheet" href="/tailwind.css">
@@ -14,250 +14,219 @@
   <script src="/app.js" defer></script>
   <script src="/chat-ui.js" defer></script>
 </head>
-<body class="chat-page min-h-screen bg-[#0b0914] text-slate-100 antialiased flex flex-col">
+<body class="chat-page">
 
-  <header class="topbar sticky top-0 z-40 border-b border-white/10 bg-[#100d1d]/90 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-6">
-        <a class="brand text-2xl font-extrabold tracking-tight text-white flex items-center gap-2" href="/">
-          <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-indigo-600 flex items-center justify-center text-sm shadow-lg shadow-violet-600/30">
-            <i class="fas fa-ghost text-white"></i>
-          </span>
-          <span>u<span class="text-violet-400">chat</span></span>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-nav">
+        <a class="brand" href="/">
+          <span class="brand-mark"><i class="fas fa-ghost"></i></span>
+          <span>u<span>chat</span></span>
         </a>
-        <nav class="page-nav flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/5">
-          <a href="/" class="px-3.5 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition flex items-center gap-2">
-            <i class="fas fa-globe text-xs"></i> Home
-          </a>
-          <a href="/chat" class="px-3.5 py-1.5 rounded-lg text-sm font-medium bg-violet-600/20 text-violet-300 border border-violet-500/30 flex items-center gap-2">
-            <i class="fas fa-comment-dots text-xs"></i> Messages
-          </a>
+        <nav class="page-nav">
+          <a href="/"><i class="fas fa-globe"></i><span>Home</span></a>
+          <a href="/chat" class="is-active"><i class="fas fa-comment-dots"></i><span>Messages</span></a>
         </nav>
       </div>
 
-      <div class="top-actions flex items-center gap-2.5">
-        <button id="toggleWallOverlay" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition">
-          <i class="fas fa-stream text-amber-400"></i>
-          <span class="hidden sm:inline">Wall</span>
+      <div class="top-actions">
+        <button id="toggleWallOverlay" class="button quiet" type="button">
+          <i class="fas fa-stream"></i><span>Wall</span>
         </button>
-
-        <button id="openAccountOverlay" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-200 transition">
-          <i class="fas fa-user-circle text-violet-400"></i>
+        <button id="openAccountOverlay" class="button quiet" type="button" aria-label="Account">
+          <i class="fas fa-user-circle"></i>
           <span id="identity" class="identity" hidden></span>
-          <span id="identityFallback" class="hidden sm:inline">Account</span>
+          <span id="identityFallback">Account</span>
         </button>
-
-        <button id="openSettingsOverlay" type="button" title="Chat Settings" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white flex items-center justify-center transition">
-          <i class="fas fa-cog text-sm"></i>
+        <button id="openSettingsOverlay" class="button quiet icon-btn" type="button" title="Settings" aria-label="Settings">
+          <i class="fas fa-cog"></i>
         </button>
-
-        <button id="logout" class="button quiet px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition flex items-center gap-1.5" hidden>
-          <i class="fas fa-sign-out-alt"></i> Sign out
+        <button id="logout" class="button quiet" type="button" hidden>
+          <i class="fas fa-sign-out-alt"></i><span>Sign out</span>
         </button>
-
-        <button id="openAuth" class="button px-4 py-2 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-lg shadow-violet-600/25 transition flex items-center gap-2" type="button">
-          <i class="fas fa-sign-in-alt"></i> Sign in
+        <button id="openAuth" class="button" type="button">
+          <i class="fas fa-sign-in-alt"></i><span>Sign in</span>
         </button>
       </div>
     </div>
   </header>
 
-  <section id="chat" class="chat-shell flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col" hidden>
-    <div class="chat-layout flex-1 grid grid-cols-1 md:grid-cols-12 bg-[#131022] border border-white/10 rounded-3xl overflow-hidden shadow-2xl min-h-[600px]">
-      <aside class="chat-sidebar md:col-span-4 lg:col-span-3 border-b md:border-b-0 md:border-r border-white/10 bg-[#0f0c1b] p-4 flex flex-col gap-4">
-        <div class="chat-sidebar-head flex items-center justify-between">
+  <section id="chat" class="chat-shell" hidden>
+    <div data-mobile-view="list" class="chat-layout">
+      <aside class="chat-sidebar">
+        <div class="chat-sidebar-head">
           <div>
-            <p class="eyebrow text-[10px] font-bold uppercase tracking-widest text-violet-400">PRIVATE SPACE</p>
-            <h2 class="text-lg font-bold text-white">Messages</h2>
+            <p class="eyebrow">PRIVATE SPACE</p>
+            <h2>Messages</h2>
           </div>
-          <span class="px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[10px] font-semibold">
-            <i class="fas fa-lock"></i> E2EE
-          </span>
+          <span class="secure-label"><i class="fas fa-lock"></i><span>E2EE</span></span>
         </div>
 
-        <form id="userSearch" class="search-form flex gap-2">
-          <div class="relative flex-1">
-            <i class="fas fa-at absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-            <input id="searchUser" placeholder="Enter user ID" autocomplete="off" maxlength="32" class="w-full pl-8 pr-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500">
+        <form id="userSearch" class="search-form">
+          <div class="input-icon-wrap">
+            <i class="fas fa-at"></i>
+            <input id="searchUser" placeholder="Enter user ID" autocomplete="off" maxlength="32">
           </div>
-          <button class="button px-3.5 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition" type="submit">Find</button>
+          <button class="button" type="submit"><i class="fas fa-search"></i><span>Find</span></button>
         </form>
 
-        <div id="searchResults" class="search-results space-y-1.5"></div>
-        <div id="conversationList" class="conversation-list flex-1 space-y-1.5 overflow-y-auto">
-          <div class="empty py-12 text-center text-xs text-slate-500 flex flex-col items-center gap-2">
-            <i class="fas fa-inbox text-slate-600 text-lg"></i>
-            <span>Your conversations will appear here.</span>
-          </div>
+        <div id="searchResults" class="search-results"></div>
+        <div id="conversationList" class="conversation-list">
+          <div class="empty"><i class="fas fa-inbox"></i><span>Your conversations will appear here.</span></div>
         </div>
       </aside>
 
-      <section class="chat-main md:col-span-8 lg:col-span-9 flex flex-col bg-[#131022]">
-        <div id="chatWelcome" class="chat-welcome flex-1 flex flex-col items-center justify-center text-center p-8">
-          <div class="welcome-mark w-16 h-16 rounded-2xl bg-gradient-to-br from-violet-600/25 to-indigo-600/25 border border-violet-500/30 text-violet-300 text-3xl font-black flex items-center justify-center mb-4">u</div>
-          <h2 class="text-xl font-bold text-white">Select a conversation</h2>
-          <p class="text-sm text-slate-400 mt-1 max-w-sm">Your messages stay between you and the person you choose.</p>
+      <section class="chat-main">
+        <div id="chatWelcome" class="chat-welcome">
+          <div class="welcome-mark">u</div>
+          <h2>Select a conversation</h2>
+          <p>Your messages stay between you and the person you choose.</p>
         </div>
 
-        <div id="activeChat" class="active-chat flex-1 flex flex-col" hidden>
-          <header class="active-chat-head px-5 py-3.5 border-b border-white/10 bg-[#161328] flex items-center justify-between">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-full bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-300 text-sm">
-                <i class="fas fa-user-astronaut"></i>
-              </div>
-              <div>
-                <strong id="chatRecipient" class="text-sm font-bold text-white block"></strong>
-                <span class="text-[11px] text-emerald-400 flex items-center gap-1">
-                  <i class="fas fa-shield-alt text-[10px]"></i> End-to-end encrypted session
-                </span>
+        <div id="activeChat" class="active-chat" hidden>
+          <header class="active-chat-head">
+            <div class="recipient-info">
+              <button type="button" id="mobileBackToList" class="button quiet icon-btn mobile-only" aria-label="Back to conversations">
+                <i class="fas fa-arrow-left"></i>
+              </button>
+              <div class="avatar-badge"><i class="fas fa-user-astronaut"></i></div>
+              <div class="recipient-meta">
+                <strong id="chatRecipient"></strong>
+                <span class="session-sub"><i class="fas fa-shield-alt"></i><span>End-to-end encrypted session</span></span>
               </div>
             </div>
-            <button type="button" id="openSessionInfo" type="button" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition" title="Session Info">
-              <i class="fas fa-info-circle text-xs"></i>
+            <button type="button" id="openSessionInfo" class="button quiet icon-btn" title="Session Info" aria-label="Session Info">
+              <i class="fas fa-info-circle"></i>
             </button>
           </header>
 
-          <div id="messages" class="messages flex-1 p-5 space-y-3 overflow-y-auto">
-            <div class="empty text-center text-xs text-slate-500 py-10">Loading messages…</div>
+          <div id="messages" class="messages">
+            <div class="empty">Loading messages…</div>
           </div>
 
-          <form id="messageForm" class="message-form p-3.5 border-t border-white/10 bg-[#0f0c1b] flex items-end gap-2.5">
-            <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Message…" required class="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500 resize-none"></textarea>
-            <button class="button px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold flex items-center gap-2 transition" type="submit">
-              <span>Send</span> <i class="fas fa-paper-plane"></i>
-            </button>
+          <form id="messageForm" class="message-form">
+            <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Message…" required></textarea>
+            <button class="button" type="submit"><span>Send</span><i class="fas fa-paper-plane"></i></button>
           </form>
         </div>
       </section>
     </div>
   </section>
 
-  <main class="layout max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <section class="intro lg:col-span-5 bg-[#131022] border border-white/10 rounded-3xl p-6 flex flex-col justify-between space-y-4">
-      <div class="space-y-3">
-        <p class="eyebrow text-[11px] font-bold uppercase tracking-widest text-violet-400">A quieter corner of the internet</p>
-        <h1 class="text-3xl font-extrabold text-white leading-tight">Talk freely.<br><span class="text-violet-400">Stay yourself.</span></h1>
-        <p class="intro-copy text-xs text-slate-400 leading-relaxed">Meet people, share what is on your mind and start conversations without putting your private login details on display.</p>
-      </div>
-      <div class="privacy-note p-3.5 rounded-2xl bg-black/30 border border-white/10 flex items-start gap-2.5 text-xs text-slate-300">
-        <span class="dot mt-1 w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+  <main id="wallSection" class="layout">
+    <section class="intro">
+      <p class="eyebrow">A quieter corner of the internet</p>
+      <h1>Talk freely.<br><span>Stay yourself.</span></h1>
+      <p class="intro-copy">Meet people, share what is on your mind and start conversations without putting your private login details on display.</p>
+      <div class="privacy-note">
+        <span class="dot"></span>
         <span>Your login username stays private. Your public name is randomly generated.</span>
       </div>
     </section>
 
-    <section class="wall lg:col-span-7 bg-[#131022] border border-white/10 rounded-3xl p-6 space-y-4">
-      <div class="section-head flex items-center justify-between pb-3 border-b border-white/10">
+    <section class="wall">
+      <div class="section-head">
         <div>
-          <p class="eyebrow text-[10px] font-bold uppercase tracking-widest text-violet-400">COMMUNITY</p>
-          <h2 class="text-lg font-bold text-white">Public wall</h2>
+          <p class="eyebrow">COMMUNITY</p>
+          <h2>Public wall</h2>
         </div>
-        <span class="expiry text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-full">
-          <i class="fas fa-clock mr-1"></i> 24h expiry
-        </span>
+        <span class="expiry"><i class="fas fa-clock"></i><span>Posts disappear after 24 hours</span></span>
       </div>
 
-      <form id="postForm" class="post-form space-y-2.5 bg-black/30 p-3.5 rounded-2xl border border-white/10" hidden>
-        <textarea id="postBody" maxlength="1000" rows="2" placeholder="What would you like to share?" required class="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none resize-none"></textarea>
-        <div class="form-foot flex items-center justify-between pt-2 border-t border-white/5">
-          <span class="text-[11px] text-slate-400">Visible to signed in members</span>
-          <button class="button px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition" type="submit">Publish post</button>
+      <form id="postForm" class="post-form" hidden>
+        <textarea id="postBody" maxlength="1000" placeholder="What would you like to share?" required></textarea>
+        <div class="form-foot">
+          <span><i class="fas fa-eye"></i> Visible to signed in members</span>
+          <button class="button" type="submit"><i class="fas fa-paper-plane"></i><span>Publish post</span></button>
         </div>
       </form>
 
-      <div id="wallHint" class="wall-hint p-3.5 rounded-2xl bg-violet-500/10 border border-violet-500/20 text-xs text-violet-200">
-        Sign in to view the community wall and join the conversation.
-      </div>
-      <div id="posts" class="posts space-y-3 max-h-[340px] overflow-y-auto">
-        <div class="empty text-center text-xs text-slate-500 py-8">Loading the wall…</div>
+      <div id="wallHint" class="wall-hint">Sign in to view the community wall and join the conversation.</div>
+      <div id="posts" class="posts">
+        <div class="empty">Loading the wall…</div>
       </div>
     </section>
   </main>
 
-  <dialog id="authDialog" class="auth-dialog w-full max-w-md rounded-3xl bg-[#161229] text-slate-100 border border-white/15 p-6 sm:p-7 shadow-2xl">
-    <div class="flex items-start justify-between mb-4">
+  <dialog id="authDialog" class="auth-dialog overlay-dialog">
+    <div class="dialog-head">
       <div>
-        <p class="eyebrow text-[11px] font-bold uppercase tracking-widest text-violet-400">WELCOME TO UCHAT</p>
-        <h2 id="authTitle" class="text-2xl font-bold text-white mt-0.5">Sign in</h2>
+        <p class="eyebrow">WELCOME TO UCHAT</p>
+        <h2 id="authTitle">Sign in</h2>
       </div>
-      <button id="closeAuth" class="close w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition" aria-label="Close">
-        <i class="fas fa-times"></i>
-      </button>
+      <button id="closeAuth" class="close" type="button" aria-label="Close"><i class="fas fa-times"></i></button>
     </div>
-    <p id="authDescription" class="muted text-xs text-slate-400 mb-5">Your username and password are private.</p>
-    <form id="authForm" class="space-y-4">
-      <div>
-        <label for="username" class="block text-xs font-semibold text-slate-300 mb-1.5">Username</label>
-        <div class="relative">
-          <i class="fas fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-          <input id="username" name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white focus:outline-none focus:border-violet-500">
-        </div>
+    <p id="authDescription" class="muted">Your username and password are private.</p>
+    <form id="authForm">
+      <label for="username">Username</label>
+      <div class="input-icon-wrap">
+        <i class="fas fa-user"></i>
+        <input id="username" name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]+" required>
       </div>
-      <div>
-        <label for="password" class="block text-xs font-semibold text-slate-300 mb-1.5">Password</label>
-        <div class="relative">
-          <i class="fas fa-lock absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
-          <input id="password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-sm text-white focus:outline-none focus:border-violet-500">
-        </div>
+      <label for="password">Password</label>
+      <div class="input-icon-wrap">
+        <i class="fas fa-lock"></i>
+        <input id="password" name="password" type="password" autocomplete="current-password" minlength="10" maxlength="128" required>
       </div>
-      <p id="authError" class="error text-xs text-rose-400 font-medium" role="alert"></p>
-      <button id="authSubmit" class="button wide w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-sm font-semibold shadow-lg transition" type="submit">Sign in</button>
+      <p id="authError" class="error" role="alert"></p>
+      <button id="authSubmit" class="button wide" type="submit">Sign in</button>
     </form>
-    <p class="switch mt-5 pt-4 border-t border-white/10 text-center text-xs text-slate-400">
-      New here? <button id="switchAuth" type="button" class="text-violet-400 hover:text-violet-300 font-semibold underline ml-1">Create an account</button>
-    </p>
+    <p class="switch">New here? <button id="switchAuth" type="button">Create an account</button></p>
   </dialog>
 
-  <dialog id="accountOverlay" class="w-full max-w-md rounded-3xl bg-[#161229] text-slate-100 border border-white/15 p-6 shadow-2xl">
-    <div class="flex items-center justify-between pb-4 border-b border-white/10">
-      <div class="flex items-center gap-2.5">
-        <i class="fas fa-user-shield text-violet-400 text-lg"></i>
-        <h3 class="text-base font-bold text-white">Account & Privacy</h3>
+  <dialog id="accountOverlay" class="overlay-dialog">
+    <div class="dialog-head">
+      <div class="dialog-title-group">
+        <i class="fas fa-user-shield"></i>
+        <div>
+          <p class="eyebrow">IDENTITY & KEYS</p>
+          <h3>Account & Privacy</h3>
+        </div>
       </div>
-      <button type="button" data-close-dialog="accountOverlay" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center">
-        <i class="fas fa-times"></i>
-      </button>
+      <button type="button" data-close-dialog="accountOverlay" class="close" aria-label="Close"><i class="fas fa-times"></i></button>
     </div>
-    <div class="py-4 space-y-3 text-xs">
-      <div class="p-3.5 rounded-2xl bg-black/30 border border-white/10">
-        <div class="text-slate-400 mb-1">Active Public ID</div>
-        <div id="overlayPublicHandle" class="font-bold text-sm text-white">Sign in to view ID</div>
+    <div class="dialog-body">
+      <div class="info-card">
+        <span class="info-label">Active Public ID</span>
+        <div id="overlayPublicHandle" class="info-value">Sign in to view ID</div>
       </div>
-      <div class="p-3.5 rounded-2xl bg-black/30 border border-white/10 flex items-center justify-between">
-        <span class="text-slate-300"><i class="fas fa-key text-emerald-400 mr-2"></i>E2EE Device Keys</span>
-        <span class="text-emerald-400 font-semibold">Verified Local</span>
+      <div class="info-card info-row">
+        <span><i class="fas fa-key"></i> E2EE Device Keys</span>
+        <span class="status-tag">Verified Local</span>
       </div>
     </div>
-    <div class="pt-3 border-t border-white/10 flex justify-end">
-      <button type="button" data-close-dialog="accountOverlay" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white">Close</button>
+    <div class="dialog-foot">
+      <button type="button" data-close-dialog="accountOverlay" class="button quiet">Close</button>
     </div>
   </dialog>
 
-  <dialog id="settingsOverlay" class="w-full max-w-md rounded-3xl bg-[#161229] text-slate-100 border border-white/15 p-6 shadow-2xl">
-    <div class="flex items-center justify-between pb-4 border-b border-white/10">
-      <div class="flex items-center gap-2.5">
-        <i class="fas fa-sliders-h text-indigo-400 text-lg"></i>
-        <h3 class="text-base font-bold text-white">Messaging Settings</h3>
+  <dialog id="settingsOverlay" class="overlay-dialog">
+    <div class="dialog-head">
+      <div class="dialog-title-group">
+        <i class="fas fa-sliders-h"></i>
+        <div>
+          <p class="eyebrow">PREFERENCES</p>
+          <h3>Messaging Settings</h3>
+        </div>
       </div>
-      <button type="button" data-close-dialog="settingsOverlay" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center">
-        <i class="fas fa-times"></i>
-      </button>
+      <button type="button" data-close-dialog="settingsOverlay" class="close" aria-label="Close"><i class="fas fa-times"></i></button>
     </div>
-    <div class="py-4 space-y-3 text-xs">
-      <label class="flex items-center justify-between p-3.5 rounded-2xl bg-black/30 border border-white/10 cursor-pointer">
-        <span><i class="fas fa-keyboard text-violet-400 mr-2"></i>Enter key sends message</span>
-        <input type="checkbox" checked class="accent-violet-600">
+    <div class="dialog-body">
+      <label class="toggle-card">
+        <span><i class="fas fa-keyboard"></i> Enter key sends message</span>
+        <input id="optEnterSend" type="checkbox" checked>
       </label>
-      <label class="flex items-center justify-between p-3.5 rounded-2xl bg-black/30 border border-white/10 cursor-pointer">
-        <span><i class="fas fa-volume-up text-violet-400 mr-2"></i>Message chime notifications</span>
-        <input type="checkbox" checked class="accent-violet-600">
+      <label class="toggle-card">
+        <span><i class="fas fa-volume-up"></i> Message chime notifications</span>
+        <input id="optSoundChime" type="checkbox" checked>
       </label>
     </div>
-    <div class="pt-3 border-t border-white/10 flex justify-end">
-      <button type="button" data-close-dialog="settingsOverlay" class="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white">Apply</button>
+    <div class="dialog-foot">
+      <button type="button" data-close-dialog="settingsOverlay" class="button">Apply</button>
     </div>
   </dialog>
 
-  <div id="toast" class="toast fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl bg-[#1e1938] border border-violet-500/30 text-xs font-medium text-white shadow-2xl" role="status"></div>
+  <div id="toast" class="toast" role="status"></div>
 
 </body>
 </html>
