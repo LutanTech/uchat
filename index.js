@@ -272,7 +272,7 @@ async function start(){
     await initializeDatabase()
     await migrateLegacyPasswords()
     attachMessagingSockets(io)
-    server.listen(PORT,()=>console.log("[UChat] Listening on port "+PORT))
+    server.listen(PORT,()=>void ("[UChat] Listening on port "+PORT))
 }
 start().catch(error=>{console.error("[UChat] Startup failed",error);process.exit(1)})
 module.exports={app,server,io}
