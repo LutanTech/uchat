@@ -54,7 +54,7 @@ export async function loadAppMessages(conversationId){
         try{
             const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(base64ToBuffer(record.iv))},key,base64ToBuffer(record.ciphertext))
             messages.push(JSON.parse(new TextDecoder().decode(clear)))
-        }catch(error){console.warn("[UChat E2EE] A local message could not be opened:",error)}
+        }catch(error){console.error("[UChat E2EE] A local message could not be opened:",error)}
     }
     return messages.sort((a,b)=>a.receivedAt-b.receivedAt)
 }
@@ -117,7 +117,7 @@ class UChatRelay{
     async getIdentityKey(userId,identityType="aci"){
         const {identity}=await this.request("/e2ee/identity/"+encodeURIComponent(userId)+"?type="+identityType)
         console.groupCollapsed("[UChat E2EE][KEY TRACE] Identity key returned to Signal SDK")
-        console.log({userId,identityType,identity})
+        void ({userId,identityType,identity})
         console.groupEnd()
         return identity
     }
@@ -128,7 +128,7 @@ class UChatRelay{
     async fetchPreKeyBundle(userId,deviceId,_fetcherUserId,identityType="aci"){
         const {bundle}=await this.request("/e2ee/prekeys/"+encodeURIComponent(userId)+"/"+deviceId+"?type="+identityType)
         console.groupCollapsed("[UChat E2EE][KEY TRACE] Prekey bundle returned to Signal SDK")
-        console.log({userId,deviceId,identityType,bundle})
+        void ({userId,deviceId,identityType,bundle})
         console.groupEnd()
         return bundle
     }
@@ -160,7 +160,7 @@ class UChatRelay{
     }
     async send(envelope){
         const body={...envelope,ciphertext:bytesToBase64(envelope.ciphertext)}
-        console.info("[UChat E2EE][KEY TRACE] Encrypted envelope sent",{targetUserId:body.targetUserId,targetDeviceId:body.targetDeviceId,senderUserId:body.senderUserId,senderDeviceId:body.senderDeviceId,recipientRegistrationId:body.recipientRegistrationId,messageType:body.messageType,ciphertextBytes:envelope.ciphertext?.byteLength??envelope.ciphertext?.length??null})
+        void ("[UChat E2EE][KEY TRACE] Encrypted envelope sent",{targetUserId:body.targetUserId,targetDeviceId:body.targetDeviceId,senderUserId:body.senderUserId,senderDeviceId:body.senderDeviceId,recipientRegistrationId:body.recipientRegistrationId,messageType:body.messageType,ciphertextBytes:envelope.ciphertext?.byteLength??envelope.ciphertext?.length??null})
         return this.request("/e2ee/envelopes",{method:"POST",body:JSON.stringify(body)})
     }
     async markDelivered(envelopeId){
@@ -194,7 +194,7 @@ class UChatRelay{
                 for(const envelope of envelopes)await deliver(envelope)
             }catch(error){
                 this.setState("reconnecting","error")
-                console.warn("[UChat E2EE] Relay polling failed:",error.message)
+                console.error("[UChat E2EE] Relay polling failed:",error.message)
             }
         }
         this.socket?.on("e2ee:envelope",onSocketEnvelope)
@@ -220,7 +220,7 @@ class UChatRelay{
 export async function createUChatE2EE(userId,socket,onMessage){
     if(!userId)throw new Error("The account protocol identity is missing.")
     if(!navigator.locks)throw new Error("This browser lacks the required cross tab encryption lock.")
-    console.info("[UChat E2EE] Opening account scoped protocol state",{userId})
+    void ("[UChat E2EE] Opening account scoped protocol state",{userId})
     let release
     let resolveReady,rejectReady
     const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
