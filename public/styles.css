@@ -32,3 +32,24 @@ body{background-color:#050706;background-image:linear-gradient(#b5ff4208 1px,tra
 .wall-arrivals{position:fixed;z-index:40;top:82px;right:20px;width:min(360px,calc(100vw - 40px));max-height:65vh;overflow:auto;padding:10px;background:#080c09;border:1px solid #527b32;box-shadow:0 18px 65px #000d}.wall-arrival{padding:11px;border-bottom:1px solid #203a27}.wall-arrival strong{color:var(--accent);font-size:12px}.wall-arrival p{margin:5px 0 0;font-size:12px;color:#d8e5d9;overflow-wrap:anywhere}.wall-arrival-more{padding:12px;color:var(--accent);font-size:11px}.conversation-row{position:relative;display:flex;align-items:center;gap:5px}.conversation-row .conversation-item{flex:1;min-width:0;padding-right:34px}.conversation-row .unread-badge{position:absolute;right:34px;top:9px}.conversation-delete{flex:0 0 25px;height:28px;border:1px solid #29402e;background:#0a100c;color:#8ba18e;cursor:pointer}.conversation-delete:hover,.post-delete:hover{color:var(--accent);border-color:#83c936}.post-actions{gap:8px;flex-wrap:wrap}.post-delete{border:1px solid #29402e;padding:5px 8px;background:#0a100c;color:#8ba18e;border-radius:3px;cursor:pointer;font-size:10px}.post-replies{margin-top:12px;padding-top:10px;border-top:1px solid #203a27}.post-reply{padding:8px 0;border-bottom:1px solid #17281b}.post-reply strong{font-size:11px;color:var(--accent)}.post-reply p{margin:4px 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}.reply-form{display:flex;gap:8px;padding-top:10px}.reply-form input{min-width:0;flex:1;background:#030504;border:1px solid #29402e;color:var(--text);padding:9px;font:12px ui-monospace,monospace}.reply-form .button{padding:9px}
 
 .chat-page:not(.authenticated) .layout{display:grid}
+
+
+    dialog::backdrop {
+      background: rgba(5, 4, 12, 0.78);
+      backdrop-filter: blur(8px);
+    }
+    dialog[open] {
+      animation: modalPop 0.18s ease-out;
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: scale(0.96) translateY(6px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+  
+
+
+    dialog::backdrop {
+      background: rgba(2, 4, 3, 0.82);
+      backdrop-filter: blur(8px);
+    }
+  
