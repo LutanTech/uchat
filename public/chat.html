@@ -11,12 +11,7 @@
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/e2ee.js" defer></script>
   <script src="/app.js" defer></script>
-  <style>
-    dialog::backdrop {
-      background: rgba(5, 4, 12, 0.78);
-      backdrop-filter: blur(8px);
-    }
-  </style>
+  <script src="/chat-ui.js" defer></script>
 </head>
 <body class="chat-page min-h-screen bg-[#0b0914] text-slate-100 antialiased flex flex-col">
 
@@ -116,7 +111,7 @@
                 </span>
               </div>
             </div>
-            <button type="button" onclick="document.getElementById('accountOverlay').showModal()" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition" title="Session Info">
+            <button type="button" id="openSessionInfo" type="button" class="w-8 h-8 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition" title="Session Info">
               <i class="fas fa-info-circle text-xs"></i>
             </button>
           </header>
@@ -263,23 +258,5 @@
 
   <div id="toast" class="toast fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl bg-[#1e1938] border border-violet-500/30 text-xs font-medium text-white shadow-2xl" role="status"></div>
 
-  <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      document.getElementById('openAccountOverlay')?.addEventListener('click', () => {
-        const idText = document.getElementById('identity')?.textContent?.trim();
-        if (idText) document.getElementById('overlayPublicHandle').textContent = idText;
-        document.getElementById('accountOverlay').showModal();
-      });
-      document.getElementById('openSettingsOverlay')?.addEventListener('click', () => {
-        document.getElementById('settingsOverlay').showModal();
-      });
-      document.getElementById('toggleWallOverlay')?.addEventListener('click', () => {
-        document.querySelector('main.layout')?.scrollIntoView({ behavior: 'smooth' });
-      });
-      document.querySelectorAll('[data-close-dialog]').forEach(btn => {
-        btn.addEventListener('click', () => document.getElementById(btn.dataset.closeDialog)?.close());
-      });
-    });
-  </script>
 </body>
 </html>
