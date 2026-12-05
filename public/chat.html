@@ -29,24 +29,41 @@
         </nav>
       </div>
 
-      <div class="top-actions">
-        <button id="toggleWallOverlay" class="button quiet" type="button">
-          <i class="fas fa-stream"></i><span>Wall</span>
-        </button>
-        <button id="openAccountOverlay" class="button quiet" type="button" aria-label="Account">
-          <i class="fas fa-user-circle"></i>
-          <span id="identity" class="identity" hidden></span>
-          <span id="identityFallback">Account</span>
-        </button>
-        <button id="openSettingsOverlay" class="button quiet icon-btn" type="button" title="Settings" aria-label="Settings">
-          <i class="fas fa-cog"></i>
-        </button>
-        <button id="logout" class="button quiet" type="button" hidden>
-          <i class="fas fa-sign-out-alt"></i><span>Sign out</span>
-        </button>
+      <div class="header-right">
         <button id="openAuth" class="button" type="button">
           <i class="fas fa-sign-in-alt"></i><span>Sign in</span>
         </button>
+
+        <details class="mobile-menu-wrapper" id="mobileTopMenu">
+          <summary class="button quiet icon-btn mobile-ellipsis-btn" aria-label="More options">
+            <i class="fas fa-ellipsis-v"></i>
+          </summary>
+
+          <div class="top-actions">
+            <a href="/" class="menu-item mobile-nav-link">
+              <i class="fas fa-globe"></i><span>Home</span>
+            </a>
+            <a href="/chat" class="menu-item mobile-nav-link is-active">
+              <i class="fas fa-comment-dots"></i><span>Messages</span>
+            </a>
+            <div class="menu-divider mobile-only"></div>
+
+            <button id="toggleWallOverlay" class="button quiet menu-item" type="button">
+              <i class="fas fa-stream"></i><span>Wall</span>
+            </button>
+            <button id="openAccountOverlay" class="button quiet menu-item" type="button" aria-label="Account">
+              <i class="fas fa-user-circle"></i>
+              <span id="identity" class="identity" hidden></span>
+              <span id="identityFallback">Account</span>
+            </button>
+            <button id="openSettingsOverlay" class="button quiet icon-btn menu-item" type="button" title="Settings" aria-label="Settings">
+              <i class="fas fa-cog"></i><span class="mobile-label">Settings</span>
+            </button>
+            <button id="logout" class="button quiet menu-item danger-text" type="button" hidden>
+              <i class="fas fa-sign-out-alt"></i><span>Sign out</span>
+            </button>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -57,30 +74,35 @@
         <div class="chat-sidebar-head">
           <div>
             <p class="eyebrow">PRIVATE SPACE</p>
-            <h2>Messages</h2>
+            <h2>Chats</h2>
           </div>
           <span class="secure-label"><i class="fas fa-lock"></i><span>E2EE</span></span>
         </div>
 
         <form id="userSearch" class="search-form">
           <div class="input-icon-wrap">
-            <i class="fas fa-at"></i>
-            <input id="searchUser" placeholder="Enter user ID" autocomplete="off" maxlength="32">
+            <i class="fas fa-search"></i>
+            <input id="searchUser" placeholder="Find user by @ID..." autocomplete="off" maxlength="32">
           </div>
-          <button class="button" type="submit"><i class="fas fa-search"></i><span>Find</span></button>
+          <button class="button icon-btn" type="submit" title="Find user" aria-label="Find user">
+            <i class="fas fa-arrow-right"></i>
+          </button>
         </form>
 
         <div id="searchResults" class="search-results"></div>
         <div id="conversationList" class="conversation-list">
-          <div class="empty"><i class="fas fa-inbox"></i><span>Your conversations will appear here.</span></div>
+          <div class="empty">
+            <i class="fas fa-comment-slash"></i>
+            <span>No conversations yet.<br>Search a user ID above to start chatting.</span>
+          </div>
         </div>
       </aside>
 
       <section class="chat-main">
         <div id="chatWelcome" class="chat-welcome">
-          <div class="welcome-mark">u</div>
-          <h2>Select a conversation</h2>
-          <p>Your messages stay between you and the person you choose.</p>
+          <div class="welcome-mark"><i class="fas fa-shield-alt"></i></div>
+          <h2>End-to-End Encrypted</h2>
+          <p>Select a conversation from the sidebar or search for a user ID to begin messaging privately.</p>
         </div>
 
         <div id="activeChat" class="active-chat" hidden>
@@ -89,14 +111,17 @@
               <button type="button" id="mobileBackToList" class="button quiet icon-btn mobile-only" aria-label="Back to conversations">
                 <i class="fas fa-arrow-left"></i>
               </button>
-              <div class="avatar-badge"><i class="fas fa-user-astronaut"></i></div>
+              <div class="avatar-badge">
+                <i class="fas fa-user-astronaut"></i>
+                <span class="online-dot"></span>
+              </div>
               <div class="recipient-meta">
                 <strong id="chatRecipient"></strong>
-                <span class="session-sub"><i class="fas fa-shield-alt"></i><span>End-to-end encrypted session</span></span>
+                <span class="session-sub"><i class="fas fa-lock"></i><span>Encrypted session</span></span>
               </div>
             </div>
             <button type="button" id="openSessionInfo" class="button quiet icon-btn" title="Session Info" aria-label="Session Info">
-              <i class="fas fa-info-circle"></i>
+              <i class="fas fa-ellipsis-h"></i>
             </button>
           </header>
 
@@ -105,8 +130,12 @@
           </div>
 
           <form id="messageForm" class="message-form">
-            <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Message…" required></textarea>
-            <button class="button" type="submit"><span>Send</span><i class="fas fa-paper-plane"></i></button>
+            <div class="composer-box">
+              <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Type a message…" required></textarea>
+              <button class="send-btn" type="submit" aria-label="Send message">
+                <i class="fas fa-paper-plane"></i>
+              </button>
+            </div>
           </form>
         </div>
       </section>
@@ -130,14 +159,14 @@
           <p class="eyebrow">COMMUNITY</p>
           <h2>Public wall</h2>
         </div>
-        <span class="expiry"><i class="fas fa-clock"></i><span>Posts disappear after 24 hours</span></span>
+        <span class="expiry"><i class="fas fa-clock"></i><span>24h ephemeral</span></span>
       </div>
 
       <form id="postForm" class="post-form" hidden>
         <textarea id="postBody" maxlength="1000" placeholder="What would you like to share?" required></textarea>
         <div class="form-foot">
-          <span><i class="fas fa-eye"></i> Visible to signed in members</span>
-          <button class="button" type="submit"><i class="fas fa-paper-plane"></i><span>Publish post</span></button>
+          <span><i class="fas fa-eye"></i> Visible to members</span>
+          <button class="button" type="submit"><i class="fas fa-paper-plane"></i><span>Publish</span></button>
         </div>
       </form>
 
@@ -228,5 +257,14 @@
 
   <div id="toast" class="toast" role="status"></div>
 
+  <script>
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('mobileTopMenu');
+      if (!menu || !menu.open) return;
+      if (!menu.contains(e.target) || e.target.closest('button, a')) {
+        menu.removeAttribute('open');
+      }
+    });
+  </script>
 </body>
 </html>
