@@ -1124,7 +1124,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
   .mobile-menu-wrapper .menu-item,.mobile-menu-wrapper .top-actions>button{
     box-sizing:border-box;min-height:40px;width:100%;padding:10px 12px;border:1px solid transparent;border-radius:9px;
     display:flex;align-items:center;justify-content:flex-start;gap:11px;background:transparent;color:var(--text);
-    font:500 13px/1.25 inherit;text-align:left;white-space:normal
+    font-family:inherit;font-size:13px;font-weight:500;line-height:1.25;text-align:left;white-space:normal
   }
   .mobile-menu-wrapper .menu-item i,.mobile-menu-wrapper .top-actions>button i{width:17px;min-width:17px;text-align:center;color:#a99fc5}
   .mobile-menu-wrapper .menu-item:hover,.mobile-menu-wrapper .top-actions>button:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.045)}
