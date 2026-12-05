@@ -127,7 +127,7 @@ app.post("/api/logout",sameOrigin,async(req,res,next)=>{
 
 app.get("/api/me",requireAuth,(req,res)=>res.json({user:{username:req.user.username,publicName:req.user.public_name,protocolId:req.user.protocol_id}}))
 
-app.get("/api/posts",async(req,res,next)=>{
+app.get("/api/posts",requireAuth,async(req,res,next)=>{
     try{
         await run("DELETE FROM posts WHERE expires_at<=?",[Math.floor(Date.now()/1000)])
         const posts=await all("SELECT p.id,p.body,p.created_at,p.expires_at,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.expires_at>? ORDER BY p.created_at DESC LIMIT 100",[Math.floor(Date.now()/1000)])
@@ -147,6 +147,45 @@ app.post("/api/posts",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
     }catch(error){next(error)}
 })
 
+app.get("/api/posts/:id/replies",requireAuth,async(req,res,next)=>{
+    try{
+        const post=await get("SELECT id FROM posts WHERE id=? AND expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
+        if(!post)return res.status(404).json({error:"Post not found."})
+        const replies=await all("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? ORDER BY r.created_at ASC LIMIT 100",[post.id])
+        res.json({replies})
+    }catch(error){next(error)}
+})
+app.post("/api/posts/:id/replies",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
+    try{
+        const post=await get("SELECT p.id,p.user_id,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
+        if(!post)return res.status(404).json({error:"Post not found."})
+        const body=typeof req.body.body==="string"?req.body.body.trim():""
+        if(!body||body.length>1000)return res.status(400).json({error:"Replies must contain between 1 and 1000 characters."})
+        const stamp=Math.floor(Date.now()/1000)
+        const result=await run("INSERT INTO post_replies(post_id,user_id,body,created_at) VALUES(?,?,?,?)",[post.id,req.user.user_id,body,stamp])
+        const reply=await get("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.id=?",[result.id])
+        if(post.user_id!==req.user.user_id){
+            const payload={postId:post.id,replyId:reply.id,from:reply.public_name,preview:body.slice(0,120)}
+            await run("INSERT INTO notifications(user_id,type,payload,created_at) VALUES(?,?,?,?)",[post.user_id,"post_reply",JSON.stringify(payload),stamp])
+            io.to("user:"+post.user_id).emit("notification:new",{id:result.id,type:"post_reply",payload,created_at:stamp})
+        }
+        io.emit("wall:reply",{postId:post.id,reply})
+        res.status(201).json({reply})
+    }catch(error){next(error)}
+})
+app.get("/api/notifications",requireAuth,async(req,res,next)=>{
+    try{
+        const notifications=await all("SELECT id,type,payload,created_at,read_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50",[req.user.user_id])
+        const unread=notifications.filter(item=>!item.read_at).length
+        res.json({notifications:notifications.map(item=>({...item,payload:JSON.parse(item.payload)})),unread})
+    }catch(error){next(error)}
+})
+app.post("/api/notifications/read",requireAuth,sameOrigin,async(req,res,next)=>{
+    try{
+        await run("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",[Math.floor(Date.now()/1000),req.user.user_id])
+        res.json({success:true})
+    }catch(error){next(error)}
+})
 app.delete("/api/posts/:id",requireAuth,sameOrigin,async(req,res,next)=>{
     try{
         const result=await run("DELETE FROM posts WHERE id=? AND user_id=?",[Number(req.params.id),req.user.user_id])
