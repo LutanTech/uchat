@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b0914">
   <link rel="icon" href="data:,">
   <title>Messages | UChat</title>
-  <script src="/scripts/tailwind.js"></script>
+  <link rel="stylesheet" href="/tailwind.css">
   <link rel="stylesheet" href="/fa.css">
   <link rel="stylesheet" href="/styles.css">
   <script src="/socket.io/socket.io.js" defer></script>
@@ -257,14 +257,6 @@
 
   <div id="toast" class="toast" role="status"></div>
 
-  <script>
-    document.addEventListener('click', (e) => {
-      const menu = document.getElementById('mobileTopMenu');
-      if (!menu || !menu.open) return;
-      if (!menu.contains(e.target) || e.target.closest('button, a')) {
-        menu.removeAttribute('open');
-      }
-    });
-  </script>
+
 </body>
 </html>
