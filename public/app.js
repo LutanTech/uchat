@@ -9,7 +9,7 @@ function logError(scope,error,details={}){console.error("[UChat]["+scope+"]",err
 window.addEventListener("error",event=>logError("window",event.error||event.message,{filename:event.filename,lineno:event.lineno,colno:event.colno}))
 window.addEventListener("unhandledrejection",event=>logError("unhandled-rejection",event.reason))
 function toast(message){const el=$("#toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2400)}
-async function api(url,options={}){const method=(options.method||"GET").toUpperCase();try{console.debug("[UChat][API] Request",method,url);const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});const raw=await response.text();let data;try{data=raw?JSON.parse(raw):{}}catch(error){logError("api-json",error,{method,url,status:response.status,response:raw.slice(0,2000)});throw new Error("Server returned invalid JSON ("+response.status+").")}if(!response.ok){const error=new Error(data.error||"Request failed ("+response.status+").");error.status=response.status;if(!(url==="/api/me"&&response.status===401))logError("api",error,{method,url,status:response.status,response:data});throw error}console.debug("[UChat][API] Success",method,url,response.status);return data}catch(error){if(!(url==="/api/me"&&error.status===401))logError("api-network",error,{method,url});throw error}}
+async function api(url,options={}){const method=(options.method||"GET").toUpperCase();try{void ("[UChat][API] Request",method,url);const response=await fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options});const raw=await response.text();let data;try{data=raw?JSON.parse(raw):{}}catch(error){logError("api-json",error,{method,url,status:response.status,response:raw.slice(0,2000)});throw new Error("Server returned invalid JSON ("+response.status+").")}if(!response.ok){const error=new Error(data.error||"Request failed ("+response.status+").");error.status=response.status;if(!(url==="/api/me"&&response.status===401))logError("api",error,{method,url,status:response.status,response:data});throw error}void ("[UChat][API] Success",method,url,response.status);return data}catch(error){if(!(url==="/api/me"&&error.status===401))logError("api-network",error,{method,url});throw error}}
 function openVault(){return new Promise((resolve,reject)=>{const request=indexedDB.open("uchat-vault",1);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("device"))db.createObjectStore("device");if(!db.objectStoreNames.contains("conversationKeys"))db.createObjectStore("conversationKeys")};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
 async function vaultGet(store,key){const db=await openVault();return new Promise((resolve,reject)=>{const request=db.transaction(store).objectStore(store).get(key);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)})}
 async function vaultPut(store,key,value){const db=await openVault();return new Promise((resolve,reject)=>{const request=db.transaction(store,"readwrite").objectStore(store).put(value,key);request.onsuccess=()=>resolve();request.onerror=()=>reject(request.error)})}
@@ -39,10 +39,10 @@ async function setupDevice(){
     await vaultPut("device","account",currentUser.protocolId)
 }
 async function setupSignal(){
-    console.info("[UChat][E2EE] Initializing Signal Protocol",{protocolId:currentUser?.protocolId,socketConnected:!!socket?.connected,bundleLoaded:!!window.UChatE2EE?.createUChatE2EE})
+    void ("[UChat][E2EE] Initializing Signal Protocol",{protocolId:currentUser?.protocolId,socketConnected:!!socket?.connected,bundleLoaded:!!window.UChatE2EE?.createUChatE2EE})
     if(!window.UChatE2EE?.createUChatE2EE)throw new Error("The Signal Protocol browser bundle is missing. Run npm install to build it.")
     const result=await window.UChatE2EE.createUChatE2EE(currentUser.protocolId,socket,async message=>{
-        console.debug("[UChat][E2EE] Decrypted incoming envelope",{senderId:message?.senderId,messageId:message?.messageId})
+        void ("[UChat][E2EE] Decrypted incoming envelope",{senderId:message?.senderId,messageId:message?.messageId})
         let payload
         try{payload=typeof message.content==="string"?JSON.parse(message.content):message.content}catch(error){logError("incoming-payload-parse",error,{messageId:message?.messageId,contentType:typeof message?.content,contentLength:typeof message?.content==="string"?message.content.length:null});return}
         if(payload?.dataMessage&&typeof payload.dataMessage==="object")payload=payload.dataMessage
@@ -71,7 +71,7 @@ async function setupSignal(){
     })
     signalClient=result.client
     signalClose=result.close
-    console.info("[UChat][E2EE] Signal Protocol client initialized")
+    void ("[UChat][E2EE] Signal Protocol client initialized")
     try{
         await loadConversations()
         signalClient.startRelaySubscription()
@@ -144,7 +144,7 @@ async function loadNotifications(){if(!currentUser)return;ensureActivityUI();try
 function showWallArrival(post){if(!currentUser||!location.pathname.startsWith("/chat"))return;ensureActivityUI();const panel=$("#wallArrivals");const arrivals=JSON.parse(panel.dataset.arrivals||"[]");arrivals.unshift(post);panel.dataset.arrivals=JSON.stringify(arrivals);panel.innerHTML=arrivals.slice(0,5).map(item=>'<div class="wall-arrival"><strong>'+escapeHTML(item.public_name)+'</strong><p>'+escapeHTML(item.body)+'</p></div>').join("")+(arrivals.length>5?'<div class="wall-arrival-more">and '+(arrivals.length-5)+' more posts arrived</div>':"")+'<button class="post-delete" data-dismiss-arrivals>Dismiss</button>';panel.hidden=false}
 function startTyping(){if(!activeConversation||!socket?.connected)return;if(!typingActive){typingActive=true;socket.emit("typing:start",activeConversation)}clearTimeout(typingTimer);typingTimer=setTimeout(stopTyping,1300)}
 function stopTyping(){clearTimeout(typingTimer);typingTimer=null;if(typingActive&&socket?.connected&&activeConversation)socket.emit("typing:stop",activeConversation);typingActive=false}
-function connectSocket(){if(socket)socket.disconnect();if(!window.io)return;socket=io();socket.on("message:new",receiveMessage);socket.on("typing",data=>{if(data.conversationId!==activeConversation)return;clearTimeout(typingIndicatorTimer);typingVisible=!!data.typing;if(typingVisible)typingIndicatorTimer=setTimeout(()=>{typingVisible=false;renderMessages()},2500);renderMessages()});socket.on("connect",()=>{console.info("[UChat][Socket] Connected",{socketId:socket.id});if(activeConversation)socket.emit("conversation:join",activeConversation)});socket.on("message:receipt",receipt=>{if(receipt.conversationId!==activeConversation)return;messages=messages.map(message=>receipt.messageIds.includes(message.id)?{...message,delivered_at:receipt.status==="delivered"?receipt.at:message.delivered_at,read_at:receipt.status==="read"?receipt.at:message.read_at}:message);renderMessages()});socket.on("connect_error",error=>logError("socket-connect",error,{connected:socket.connected}));socket.on("disconnect",reason=>{typingActive=false;typingVisible=false;clearTimeout(typingTimer);clearTimeout(typingIndicatorTimer);console.warn("[UChat][Socket] Disconnected",reason);renderMessages()});socket.on("reconnect_attempt",attempt=>console.info("[UChat][Socket] Reconnect attempt",attempt));socket.on("wall:post",post=>{loadPosts();showWallArrival(post)});socket.on("wall:delete",loadPosts);socket.on("wall:reply",data=>{const box=$("#post-replies-"+data.postId);if(box&&!box.hidden)refreshPostReplies(data.postId).catch(()=>{})});socket.on("notification:new",()=>loadNotifications());socket.on("user:blocked",()=>{if(activeConversation)toast("This conversation is no longer available.");loadConversations().catch(()=>{})})}
+function connectSocket(){if(socket)socket.disconnect();if(!window.io)return;socket=io();socket.on("message:new",receiveMessage);socket.on("typing",data=>{if(data.conversationId!==activeConversation)return;clearTimeout(typingIndicatorTimer);typingVisible=!!data.typing;if(typingVisible)typingIndicatorTimer=setTimeout(()=>{typingVisible=false;renderMessages()},2500);renderMessages()});socket.on("connect",()=>{void ("[UChat][Socket] Connected",{socketId:socket.id});if(activeConversation)socket.emit("conversation:join",activeConversation)});socket.on("message:receipt",receipt=>{if(receipt.conversationId!==activeConversation)return;messages=messages.map(message=>receipt.messageIds.includes(message.id)?{...message,delivered_at:receipt.status==="delivered"?receipt.at:message.delivered_at,read_at:receipt.status==="read"?receipt.at:message.read_at}:message);renderMessages()});socket.on("connect_error",error=>logError("socket-connect",error,{connected:socket.connected}));socket.on("disconnect",reason=>{typingActive=false;typingVisible=false;clearTimeout(typingTimer);clearTimeout(typingIndicatorTimer);console.warn("[UChat][Socket] Disconnected",reason);renderMessages()});socket.on("reconnect_attempt",attempt=>void ("[UChat][Socket] Reconnect attempt",attempt));socket.on("wall:post",post=>{loadPosts();showWallArrival(post)});socket.on("wall:delete",loadPosts);socket.on("wall:reply",data=>{const box=$("#post-replies-"+data.postId);if(box&&!box.hidden)refreshPostReplies(data.postId).catch(()=>{})});socket.on("notification:new",()=>loadNotifications());socket.on("user:blocked",()=>{if(activeConversation)toast("This conversation is no longer available.");loadConversations().catch(()=>{})})}
 $("#openAuth").addEventListener("click",()=>{setMode("login");dialog.showModal()})
 if(new URLSearchParams(location.search).get("login")==="1"){setMode("login");dialog.showModal()}
 $("#closeAuth").addEventListener("click",()=>dialog.close())
@@ -167,7 +167,7 @@ $("#messageForm").addEventListener("submit",async event=>{
     stopTyping()
     const input=$("#messageInput"),body=input.value.trim(),button=event.submitter||$("#messageForm button")
     const state={bodyLength:body.length,conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId,hasSignalClient:!!signalClient,socketConnected:!!socket?.connected,userProtocolId:currentUser?.protocolId,inputDisabled:input.disabled,buttonDisabled:button.disabled}
-    console.info("[UChat][SEND] Submit requested",state)
+    void ("[UChat][SEND] Submit requested",state)
     const missing=[]
     if(!body)missing.push("message body is empty")
     if(!activeConversation)missing.push("no active conversation")
@@ -176,9 +176,9 @@ $("#messageForm").addEventListener("submit",async event=>{
     if(missing.length){const error=new Error("Secure messaging is not ready: "+missing.join("; "));logError("send-precondition",error,state);toast(error.message);return}
     button.disabled=true
     try{
-        console.info("[UChat][SEND] Encrypting and submitting message",{conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId})
+        void ("[UChat][SEND] Encrypting and submitting message",{conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId})
         const result=await signalClient.send(activeRecipientProtocolId,{body,conversationId:activeConversation})
-        console.info("[UChat][SEND] Relay accepted message",result)
+        void ("[UChat][SEND] Relay accepted message",result)
         input.value=""
         try{
             const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:{body,conversationId:activeConversation},receivedAt:Date.now(),is_mine:true})
