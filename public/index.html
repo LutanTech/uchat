@@ -5,26 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#100d1d">
   <title>UChat</title>
-  <script src="scripts/tailwind.js"></script>
-  <link rel="stylesheet" href="fa.css">
+  <link rel="stylesheet" href="/tailwind.css">
+  <link rel="stylesheet" href="/fa.css">
   <link rel="stylesheet" href="/styles.css">
   <script src="/socket.io/socket.io.js" defer></script>
   <script src="/e2ee.js" defer></script>
   <script src="/app.js" defer></script>
-  <style>
-    dialog::backdrop {
-      background: rgba(5, 4, 12, 0.78);
-      backdrop-filter: blur(8px);
-    }
-    dialog[open] {
-      animation: modalPop 0.18s ease-out;
-    }
-    @keyframes modalPop {
-      from { opacity: 0; transform: scale(0.96) translateY(6px); }
-      to { opacity: 1; transform: scale(1) translateY(0); }
-    }
-  </style>
-</head>
+  <script src="/home-ui.js" defer></script>
+  </head>
 <body class="home-page min-h-screen bg-[#0b0914] text-slate-100 antialiased selection:bg-violet-500/30 selection:text-violet-200 flex flex-col">
 
   <header class="topbar sticky top-0 z-40 border-b border-white/10 bg-[#100d1d]/85 backdrop-blur-md">
@@ -364,40 +352,5 @@
 
   <div id="toast" class="toast fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl bg-[#1e1938] border border-violet-500/30 text-xs font-medium text-white shadow-2xl" role="status"></div>
 
-  <script>
-    document.addEventListener('DOMContentLoaded', () => {
-      const accountBtn = document.getElementById('openAccountOverlay');
-      const settingsBtn = document.getElementById('openSettingsOverlay');
-      const accountDialog = document.getElementById('accountOverlay');
-      const settingsDialog = document.getElementById('settingsOverlay');
-      const identitySpan = document.getElementById('identity');
-      const identityFallback = document.getElementById('identityFallback');
-      const overlayHandle = document.getElementById('overlayPublicHandle');
-
-      if (accountBtn && accountDialog) {
-        accountBtn.addEventListener('click', () => {
-          if (identitySpan && !identitySpan.hidden && identitySpan.textContent.trim()) {
-            overlayHandle.textContent = identitySpan.textContent.trim();
-          }
-          accountDialog.showModal();
-        });
-      }
-      if (settingsBtn && settingsDialog) {
-        settingsBtn.addEventListener('click', () => settingsDialog.showModal());
-      }
-      document.querySelectorAll('[data-close-dialog]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const target = document.getElementById(btn.getAttribute('data-close-dialog'));
-          if (target) target.close();
-        });
-      });
-      if (identitySpan && identityFallback) {
-        const observer = new MutationObserver(() => {
-          identityFallback.hidden = !identitySpan.hidden && identitySpan.textContent.trim().length > 0;
-        });
-        observer.observe(identitySpan, { attributes: true, childList: true, characterData: true });
-      }
-    });
-  </script>
-</body>
+  </body>
 </html>
