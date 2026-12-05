@@ -1,3 +1,7 @@
+console.log=()=>{}
+console.info=()=>{}
+console.debug=()=>{}
+console.warn=(...args)=>console.error(...args)
 const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
