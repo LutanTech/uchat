@@ -1,12 +1,14 @@
 document.addEventListener("DOMContentLoaded", () => {
   const accountBtn = document.getElementById("openAccountOverlay");
   const settingsBtn = document.getElementById("openSettingsOverlay");
+  const wallBtn = document.getElementById("toggleWallOverlay");
   const sessionBtn = document.getElementById("openSessionInfo");
   const chatLayout = document.querySelector(".chat-layout");
   const mobileBack = document.getElementById("mobileBackToList");
   const conversationList = document.getElementById("conversationList");
   const searchResults = document.getElementById("searchResults");
   const activeChat = document.getElementById("activeChat");
+  const wallSection = document.getElementById("wallSection");
   const messageInput = document.getElementById("messageInput");
   const messageForm = document.getElementById("messageForm");
   const enterSendCheckbox = document.getElementById("optEnterSend");
@@ -56,6 +58,18 @@ document.addEventListener("DOMContentLoaded", () => {
   sessionBtn?.addEventListener("click", () => {
     syncAccountHandle();
     document.getElementById("accountOverlay")?.showModal();
+  });
+
+  wallBtn?.addEventListener("click", () => {
+    if (!wallSection) return;
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      wallSection.removeAttribute("hidden");
+      wallSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    const willShow = wallSection.hasAttribute("hidden");
+    wallSection.toggleAttribute("hidden", !willShow);
+    if (willShow) wallSection.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
   mobileBack?.addEventListener("click", () => setMobileView("list"));
