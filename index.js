@@ -25,8 +25,9 @@ const postLimit=rateLimit({windowMs:60*1000,limit:8,standardHeaders:"draft-8",le
 const authLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many attempts. Try again later."}})
 app.disable("x-powered-by")
 app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
-app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'","https://cdn.tailwindcss.com"],"style-src":["'self'","https://cdnjs.cloudflare.com","https://cdn.tailwindcss.com"],"font-src":["'self'","https://cdnjs.cloudflare.com"],"img-src":["'self'","data:","blob:"],"media-src":["'self'","blob:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
-app.use(express.json({limit:"40mb"}))
+app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'"],"style-src":["'self'","https://cdnjs.cloudflare.com"],"font-src":["'self'","https://cdnjs.cloudflare.com"],"img-src":["'self'","data:","blob:"],"media-src":["'self'","blob:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
+app.use("/api/e2ee/envelopes",express.json({limit:"40mb"}))
+app.use(express.json({limit:"1mb"}))
 app.use(express.urlencoded({extended:false,limit:"16kb"}))
 app.use(express.static(path.join(__dirname,"public"),{index:false,fallthrough:true}))
 
@@ -214,6 +215,9 @@ app.use("/api",(req,res)=>res.status(404).json({error:"API route not found."}))
 app.use((error,req,res,next)=>{
     console.error("[UChat]",error)
     if(res.headersSent)return next(error)
+    const status=Number(error.status||error.statusCode)
+    if(status===413)return res.status(413).json({error:"Request body is too large."})
+    if(status===400)return res.status(400).json({error:"Invalid request body."})
     res.status(500).json({error:"Something went wrong. Please try again."})
 })
 
