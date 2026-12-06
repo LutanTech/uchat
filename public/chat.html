@@ -133,12 +133,12 @@
           <form id="messageForm" class="message-form">
             <div id="imagePreview" class="image-preview" hidden><div id="imagePreviewList" class="image-preview-list"></div></div>
             <div class="composer-box">
-              <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
-              <button id="attachImage" class="attach-btn" type="button" aria-label="Attach image" title="Attach image"><i class="fas fa-paperclip"></i></button>
+              <input id="imageInput" type="file" multiple hidden>
+              <button id="attachImage" class="attach-btn" type="button" aria-label="Attach file" title="Attach file"><i class="fas fa-paperclip"></i></button>
               <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Type a message…"></textarea>
               <button class="send-btn" type="submit" aria-label="Send message"><i class="fas fa-paper-plane"></i></button>
             </div>
-            <p class="composer-hint">Images up to 20 MB each. End to end encrypted.</p>
+            <p class="composer-hint">Files up to 20 MB each. End to end encrypted.</p>
           </form>
         </div>
       </section>
@@ -261,6 +261,7 @@
   </dialog>
 
   <dialog id="imageViewer" class="image-viewer"><button type="button" class="image-viewer-close" data-close-image-viewer aria-label="Close image"><i class="fas fa-times"></i></button><button type="button" id="imageViewerPrevious" class="image-viewer-nav previous" aria-label="Previous image"><i class="fas fa-chevron-left"></i></button><img id="imageViewerImage" alt="Full size image"><button type="button" id="imageViewerNext" class="image-viewer-nav next" aria-label="Next image"><i class="fas fa-chevron-right"></i></button><span id="imageViewerCounter" class="image-viewer-counter"></span><div class="image-viewer-upload"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="upload-ring-track" cx="22" cy="22" r="18"></circle><circle id="imageViewerUploadRing" class="upload-ring-value" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="113.1"></circle></svg><span id="imageViewerUploadStatus" hidden></span><button type="button" id="imageViewerUploadAction" hidden aria-label="Cancel or retry upload"></button></div></dialog>
+  <dialog id="attachmentViewer" class="attachment-viewer"><header class="attachment-viewer-head"><strong id="attachmentViewerTitle"></strong><div><a id="attachmentViewerDownload" class="button quiet" download><i class="fas fa-download"></i> Download</a><button type="button" class="image-viewer-close" data-close-attachment-viewer aria-label="Close preview"><i class="fas fa-times"></i></button></div></header><div id="attachmentViewerContent" class="attachment-viewer-content"></div></dialog>
   <div id="toast" class="toast" role="status"></div>
 
 
