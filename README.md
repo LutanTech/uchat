@@ -21,11 +21,11 @@ Use Node.js 22.18 or newer.
 
 1. Run `npm install`. The postinstall script builds `public/e2ee.js`.
 2. Copy `.env.example` to `.env`.
-3. Set `APP_ORIGIN` to the exact origin used by the browser.
+3. Copy the values from `.env.example` and set `APP_ORIGIN` to the exact origin used by the browser. Replace the admin password placeholder with a random secret of at least 24 characters.
 4. Run `npm start`.
 5. Open the configured local origin.
 
-Set `DATABASE` to an absolute SQLite database path when needed. Set `NODE_ENV=production` behind HTTPS so session cookies use the Secure flag. Set `TRUST_PROXY=1` only when the application is behind one trusted reverse proxy. Browser cryptography and IndexedDB require a secure context, which includes localhost and HTTPS origins.
+The example environment uses `NODE_ENV=development`, `APP_ORIGIN=http://localhost:3000`, `DATABASE=./data/uchat.db` and `TRUST_PROXY=0`. For production, set `NODE_ENV=production`, use the exact HTTPS origin in `APP_ORIGIN`, use an absolute SQLite path, and set `TRUST_PROXY=1` only behind one trusted reverse proxy. Browser cryptography and IndexedDB require a secure context, which includes localhost and HTTPS origins.
 
 Run `npm test` to build the browser client, check JavaScript syntax and exercise the SQLite E2EE schema and authenticated relay endpoints.
 
