@@ -6,6 +6,11 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
+let selectedImage=null,selectedImageUrl=null
+const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif"])
+function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)}
+async function encryptImage(file){if(!imageTypes.has(file.type))throw new Error("Choose a JPG, PNG, WEBP or GIF image.");if(file.size>1024*1024)throw new Error("Images must be 1 MB or smaller.");const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),clear=await file.arrayBuffer(),encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,clear),rawKey=await crypto.subtle.exportKey("raw",key);return {name:file.name.slice(0,120),type:file.type,size:file.size,iv:b64(iv),key:b64(rawKey),data:bytesToBase64(new Uint8Array(encrypted))}}
+async function decryptImage(attachment){if(!attachment||!imageTypes.has(attachment.type)||typeof attachment.data!=="string"||typeof attachment.key!=="string"||typeof attachment.iv!=="string")throw new Error("Invalid encrypted image.");const key=await crypto.subtle.importKey("raw",unb64(attachment.key),{name:"AES-GCM"},false,["decrypt"]),clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(attachment.iv)},key,unb64(attachment.data));return "data:"+attachment.type+";base64,"+bytesToBase64(new Uint8Array(clear))}
 const b64=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
 const unb64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
@@ -50,7 +55,7 @@ async function setupSignal(){
         let payload
         try{payload=typeof message.content==="string"?JSON.parse(message.content):message.content}catch(error){logError("incoming-payload-parse",error,{messageId:message?.messageId,contentType:typeof message?.content,contentLength:typeof message?.content==="string"?message.content.length:null});return}
         if(payload?.dataMessage&&typeof payload.dataMessage==="object")payload=payload.dataMessage
-        if(!payload||typeof payload.body!=="string"||typeof payload.conversationId!=="string"){
+        if(!payload||typeof payload.body!=="string"||typeof payload.conversationId!=="string"||(!payload.body&&!payload.attachment)){
             console.error("[UChat][E2EE] Decrypted message has an invalid application payload",{messageId:message?.messageId,contentType:typeof message?.content,contentLength:typeof message?.content==="string"?message.content.length:null,payloadType:typeof payload,payloadKeys:payload&&typeof payload==="object"?Object.keys(payload).join(","): "",nestedKeys:payload&&typeof payload==="object"?JSON.stringify(Object.fromEntries(Object.entries(payload).filter(([,value])=>value&&typeof value==="object"&&!Array.isArray(value)).map(([key,value])=>[key,Object.keys(value)]))):null,hasBody:typeof payload?.body==="string",conversationIdType:typeof payload?.conversationId})
             return
         }
@@ -115,7 +120,7 @@ async function getConversationKey(conversationId,recipient){
 }
 async function encryptMessage(text){const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},activeAesKey,encoder.encode(text));return {ciphertext:b64(encrypted),nonce:b64(iv),protocolVersion:"uchat-aesgcm-v1"}}
 async function decryptMessage(message){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(message.nonce)},activeAesKey,unb64(message.ciphertext));return decoder.decode(clear)}catch{return "[Unable to decrypt this message]"}}
-function renderMessages(){const el=$("#messages");messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0));el.innerHTML=messages.map(m=>'<article class="message '+(m.is_mine?"mine":"")+'">'+escapeHTML(m.body)+'<time>'+new Date((m.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(m.is_mine?(m.read_at?" · Read":m.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>').join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"");el.scrollTop=el.scrollHeight}
+function renderMessages(){const el=$("#messages");messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0));el.innerHTML=messages.map(m=>'<article class="message '+(m.is_mine?"mine":"")+'">'+(m.body?'<div class="message-text">'+escapeHTML(m.body)+'</div>':"")+(m.attachment?'<img class="message-image" data-image-message="'+escapeHTML(m.id||m.messageId)+'" alt="'+escapeHTML(m.attachment.name||"Shared image")+'"><span class="image-caption">'+escapeHTML(m.attachment.name||"Image")+'</span>':"")+'<time>'+new Date((m.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(m.is_mine?(m.read_at?" · Read":m.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>').join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"");for(const m of messages){if(!m.attachment)continue;const image=el.querySelector('[data-image-message="'+CSS.escape(m.id||m.messageId)+'"]');if(image&&!image.dataset.loading){image.dataset.loading="1";decryptImage(m.attachment).then(src=>{if(image.isConnected)image.src=src}).catch(error=>{if(image.isConnected)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:m.id||m.messageId})})}}el.scrollTop=el.scrollHeight}
 async function refreshSafetyNumber(){
     identityTrusted=false
     if(!activeRecipientProtocolId||!activeConversation)return
@@ -132,7 +137,7 @@ async function refreshSafetyNumber(){
         identityTrusted=true
     }catch(error){logError("identity-check",error,{recipientProtocolId:activeRecipientProtocolId,conversationId:activeConversation})}
 }
-async function openConversation(id,recipient,protocolId){stopTyping();clearTimeout(typingIndicatorTimer);if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation);activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;identityTrusted=false;typingVisible=false;activeAesKey=null;$("#messageInput").disabled=false;$("#messageForm button").disabled=false;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#messages").innerHTML='<div class="empty">Loading conversation…</div>';await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber();if(device){try{activeAesKey=await getConversationKey(id,recipient);const data=await api("/api/conversations/"+id+"/messages");messages=await Promise.all(data.messages.map(async message=>({...message,body:await decryptMessage(message)})))}catch(error){console.error("[UChat] Legacy history unavailable:",error.message)}}try{const local=await window.UChatE2EE.loadAppMessages(id);for(const item of local)if(!messages.some(message=>message.id===item.messageId))messages.push({...item,id:item.messageId})}catch(error){console.error("[UChat] Local history unavailable:",error.message)}await api("/api/conversations/"+id+"/read",{method:"POST",body:"{}"}).catch(()=>{});renderMessages();loadConversations().catch(()=>{})}
+async function openConversation(id,recipient,protocolId){stopTyping();clearTimeout(typingIndicatorTimer);if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation);activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;identityTrusted=false;typingVisible=false;activeAesKey=null;$("#messageInput").disabled=false;$("#messageForm button[type=submit]").disabled=false;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#messages").innerHTML='<div class="empty">Loading conversation…</div>';await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber();if(device){try{activeAesKey=await getConversationKey(id,recipient);const data=await api("/api/conversations/"+id+"/messages");messages=await Promise.all(data.messages.map(async message=>({...message,body:await decryptMessage(message)})))}catch(error){console.error("[UChat] Legacy history unavailable:",error.message)}}try{const local=await window.UChatE2EE.loadAppMessages(id);for(const item of local)if(!messages.some(message=>message.id===item.messageId))messages.push({...item,id:item.messageId})}catch(error){console.error("[UChat] Local history unavailable:",error.message)}await api("/api/conversations/"+id+"/read",{method:"POST",body:"{}"}).catch(()=>{});renderMessages();loadConversations().catch(()=>{})}
 async function receiveMessage(message){if(!message.is_mine)api("/api/conversations/"+message.conversation_id+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"delivered"})}).catch(()=>{});loadConversations().catch(()=>{});if(message.conversation_id!==activeConversation)return;const body=await decryptMessage(message);if(!messages.some(item=>item.id===message.id)){messages.push({...message,body});renderMessages()}if(!message.is_mine)api("/api/conversations/"+activeConversation+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"read"})}).catch(()=>{})}
 function ensureActivityUI(){
     let button=$("#notificationButton"),panel=$("#notificationPanel")
@@ -171,16 +176,19 @@ $("#searchResults")?.addEventListener("click",async event=>{const button=event.t
 $("#conversationList")?.addEventListener("contextmenu",event=>{const item=event.target.closest("[data-conversation]");if(!item)return;event.preventDefault();const row=item.closest(".conversation-row"),trigger=row?.querySelector("[data-chat-menu]");trigger?.click()});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")document.querySelectorAll(".conversation-context-menu").forEach(menu=>{menu.hidden=true;menu.closest(".conversation-options")?.querySelector("[data-chat-menu]")?.setAttribute("aria-expanded","false")})});
 $("#conversationList")?.addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
+$("#attachImage")?.addEventListener("click",()=>$("#imageInput").click())
+$("#imageInput")?.addEventListener("change",()=>{const file=$("#imageInput").files?.[0];if(!file)return;if(!imageTypes.has(file.type)||file.size>1024*1024){toast("Choose a JPG, PNG, WEBP or GIF image up to 1 MB.");$("#imageInput").value="";return}selectedImage=file;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=URL.createObjectURL(file);$("#imagePreviewThumb").src=selectedImageUrl;$("#imagePreviewName").textContent=file.name;$("#imagePreview").hidden=false})
+$("#removeSelectedImage")?.addEventListener("click",()=>{selectedImage=null;$("#imageInput").value="";$("#imagePreview").hidden=true;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=null})
 $("#messageInput")?.addEventListener("input",startTyping)
 $("#messageInput")?.addEventListener("blur",stopTyping)
 $("#messageForm")?.addEventListener("submit",async event=>{
     event.preventDefault()
     stopTyping()
-    const input=$("#messageInput"),body=input.value.trim(),button=event.submitter||$("#messageForm button")
+    const input=$("#messageInput"),body=input.value.trim(),file=selectedImage,button=$("#messageForm button[type=submit]")
     const state={bodyLength:body.length,conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId,hasSignalClient:!!signalClient,socketConnected:!!socket?.connected,userProtocolId:currentUser?.protocolId,inputDisabled:input.disabled,buttonDisabled:button.disabled}
     void ("[UChat][SEND] Submit requested",state)
     const missing=[]
-    if(!body)missing.push("message body is empty")
+    if(!body&&!file)missing.push("write a message or attach an image")
     if(!activeConversation)missing.push("no active conversation")
     if(!activeRecipientProtocolId)missing.push("recipient protocol identity is missing")
     if(!signalClient)missing.push("Signal Protocol client is not initialized")
@@ -188,11 +196,18 @@ $("#messageForm")?.addEventListener("submit",async event=>{
     button.disabled=true
     try{
         void ("[UChat][SEND] Encrypting and submitting message",{conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId})
-        const result=await signalClient.send(activeRecipientProtocolId,{body,conversationId:activeConversation})
+        const attachment=file?await encryptImage(file):null
+        const payload={body,conversationId:activeConversation,...(attachment?{attachment}:{})}
+        const result=await signalClient.send(activeRecipientProtocolId,payload)
         void ("[UChat][SEND] Relay accepted message",result)
         input.value=""
+        selectedImage=null
+        if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl)
+        selectedImageUrl=null
+        $("#imageInput").value=""
+        $("#imagePreview").hidden=true
         try{
-            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:{body,conversationId:activeConversation},receivedAt:Date.now(),is_mine:true})
+            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
             if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
             renderMessages()
             await refreshSafetyNumber()
