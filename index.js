@@ -45,7 +45,7 @@ async function requireAuth(req,res,next){
     try{
         const token=req.cookies?.[COOKIE_NAME]
         if(!token)return res.status(401).json({error:"Sign in required."})
-        const session=await get("SELECT s.user_id,u.username,u.public_name,u.protocol_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",[hashToken(token),Math.floor(Date.now()/1000)])
+        const session=await get("SELECT s.user_id,u.public_name,u.protocol_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.active=1",[hashToken(token),Math.floor(Date.now()/1000)])
         if(!session)return res.status(401).json({error:"Session expired. Sign in again."})
         req.user=session
         next()
@@ -81,7 +81,7 @@ app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
         const passwordHash=await argon2.hash(password,{type:argon2.argon2id,memoryCost:19456,timeCost:2,parallelism:1})
         const created=await run("INSERT INTO users(username,password,public_name,protocol_id) VALUES(?,?,?,?)",[username,passwordHash,publicName,crypto.randomUUID()])
         await issueSession(created.id,res)
-        res.status(201).json({success:true,user:{username,publicName,protocolId:await get("SELECT protocol_id FROM users WHERE id=?",[created.id]).then(row=>row.protocol_id)}})
+        res.status(201).json({success:true,user:{publicName,protocolId:await get("SELECT protocol_id FROM users WHERE id=?",[created.id]).then(row=>row.protocol_id)}})
     }catch(error){next(error)}
 })
 
@@ -103,7 +103,7 @@ app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
         if(!valid)return res.status(401).json({error:"Invalid username or password."})
         await run("DELETE FROM sessions WHERE user_id=? AND expires_at<=?",[user.id,Math.floor(Date.now()/1000)])
         await issueSession(user.id,res)
-        res.json({success:true,user:{username:user.username,publicName:user.public_name,protocolId:user.protocol_id}})
+        res.json({success:true,user:{publicName:user.public_name,protocolId:user.protocol_id}})
     }catch(error){next(error)}
 })
 
@@ -118,7 +118,7 @@ app.post("/api/logout",sameOrigin,async(req,res,next)=>{
     }catch(error){next(error)}
 })
 
-app.get("/api/me",requireAuth,(req,res)=>res.json({user:{username:req.user.username,publicName:req.user.public_name,protocolId:req.user.protocol_id}}))
+app.get("/api/me",requireAuth,(req,res)=>res.json({user:{publicName:req.user.public_name,protocolId:req.user.protocol_id}}))
 app.put("/api/profile/username",requireAuth,sameOrigin,async(req,res,next)=>{
     try{
         const publicName=String(req.body.publicName||"").trim().replace(/^@/,"").toLowerCase()
