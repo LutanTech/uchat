@@ -8,13 +8,14 @@ export function cancelCurrentUpload(){for(const xhr of activeUploadXhrs)if(xhr.r
 export function setUploadProgressListener(listener){uploadProgressListener=typeof listener==="function"?listener:null}
 function openAppDatabase(){
     return new Promise((resolve,reject)=>{
-        const request=indexedDB.open("uchat-e2ee-app",1)
+        const request=indexedDB.open("uchat-e2ee-app",2)
         request.onupgradeneeded=()=>{
             const db=request.result
             if(!db.objectStoreNames.contains("messages")){
                 const store=db.createObjectStore("messages",{keyPath:"messageId"})
                 store.createIndex("conversationId","conversationId")
-            }
+                store.createIndex("conversationReceivedAt",["conversationId","receivedAt"])
+            }else{const store=request.transaction.objectStore("messages");if(!store.indexNames.contains("conversationReceivedAt"))store.createIndex("conversationReceivedAt",["conversationId","receivedAt"])}
             if(!db.objectStoreNames.contains("keys"))db.createObjectStore("keys")
         }
         request.onsuccess=()=>resolve(request.result)
@@ -50,17 +51,14 @@ export async function saveAppMessage(message){
     await idbRequest(tx.objectStore("messages").put(record))
     return normalized
 }
-export async function loadAppMessages(conversationId){
-    const db=await openAppDatabase(),key=await appEncryptionKey(db),tx=db.transaction("messages","readonly")
-    const records=await idbRequest(tx.objectStore("messages").index("conversationId").getAll(conversationId))
-    const messages=[]
-    for(const record of records){
-        try{
-            const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(base64ToBuffer(record.iv))},key,base64ToBuffer(record.ciphertext))
-            messages.push(JSON.parse(new TextDecoder().decode(clear)))
-        }catch(error){console.error("[UChat E2EE] A local message could not be opened:",error)}
-    }
-    return messages.sort((a,b)=>a.receivedAt-b.receivedAt)
+export async function loadAppMessages(conversationId,before=null,limit=30){
+    const db=await openAppDatabase(),key=await appEncryptionKey(db),tx=db.transaction("messages","readonly"),index=tx.objectStore("messages").index("conversationReceivedAt"),upper=before?[conversationId,before.receivedAt]:[conversationId,Number.MAX_SAFE_INTEGER],range=IDBKeyRange.bound([conversationId,0],upper,false,false),records=[]
+    await new Promise((resolve,reject)=>{const request=index.openCursor(range,"prev");request.onsuccess=()=>{const cursor=request.result;if(!cursor||records.length>=limit+1){resolve();return}const record=cursor.value;if(!before||record.receivedAt<before.receivedAt||(record.receivedAt===before.receivedAt&&record.messageId<before.messageId))records.push(record);cursor.continue()};request.onerror=()=>reject(request.error)})
+    const hasMore=records.length>limit,page=records.slice(0,limit),messages=[]
+    for(const record of page){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(base64ToBuffer(record.iv))},key,base64ToBuffer(record.ciphertext));messages.push(JSON.parse(new TextDecoder().decode(clear)))}catch(error){console.error("[UChat E2EE] A local message could not be opened:",error)}}
+    messages.sort((a,b)=>a.receivedAt-b.receivedAt)
+    const oldest=page[page.length-1]
+    return {messages,hasMore,nextCursor:oldest?{receivedAt:oldest.receivedAt,messageId:oldest.messageId}:before}
 }
 const bytesToBase64=value=>{
     if(typeof value==="string")return value
