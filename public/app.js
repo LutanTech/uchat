@@ -389,6 +389,7 @@ function queueFileUploads(files,body){
 $("#terminalModeButton")?.addEventListener("click",()=>setTerminalMode(!terminalMode))
 $("#terminalClearButton")?.addEventListener("click",()=>clearTerminal(true))
 $("#messageInput")?.addEventListener("input",()=>{if(terminalMode)sendTerminalDraft();else startTyping()})
+$("#messageInput")?.addEventListener("keydown",event=>{if(terminalMode&&event.key==="Enter"&&!event.shiftKey){event.preventDefault();commitTerminalLine().catch(error=>logError("terminal-commit",error))}})
 $("#messageInput")?.addEventListener("blur",()=>{if(terminalMode)stopTerminalDraft();else stopTyping()})
 $("#messageForm")?.addEventListener("submit",async event=>{
     event.preventDefault()
