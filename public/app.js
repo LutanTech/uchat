@@ -273,8 +273,9 @@ async function uploadImageTask(task){
             const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
             if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
         }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("Image sent, but local history could not be saved.")}
-        pendingUploads=pendingUploads.filter(item=>item!==task)
-        URL.revokeObjectURL(task.previewUrl)
+        task.status="sent"
+        const batchItems=pendingUploads.filter(item=>item.batchId===task.batchId)
+        if(batchItems.every(item=>item.status==="sent")){for(const item of batchItems)URL.revokeObjectURL(item.previewUrl);pendingUploads=pendingUploads.filter(item=>item.batchId!==task.batchId)}
         if(activeConversation===task.conversationId)renderMessages()
         loadConversations().catch(()=>{})
     }catch(error){
