@@ -656,7 +656,10 @@ body {
 .composer-box textarea {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 32px;
   max-height: 120px;
+  overflow-y: auto;
+  field-sizing: content;
   padding: 6px 0;
   border: 0;
   background: transparent;
