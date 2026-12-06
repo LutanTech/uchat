@@ -13,7 +13,7 @@ const {createE2EERelayRouter}=require("./lib/e2ee-relay")
 
 const app=express()
 const server=http.createServer(app)
-const io=new Server(server,{maxHttpBufferSize:4*1024*1024,perMessageDeflate:false})
+const io=new Server(server,{maxHttpBufferSize:40*1024*1024,perMessageDeflate:false})
 const PORT=Number(process.env.PORT)||3000
 const COOKIE_NAME="uchat_session"
 const ADMIN_COOKIE_NAME="uchat_admin_session"
@@ -25,8 +25,8 @@ const adminLimit=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-8
 const postLimit=rateLimit({windowMs:60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false})
 app.disable("x-powered-by")
 app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
-app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'","https://cdn.tailwindcss.com"],"style-src":["'self'","https://cdnjs.cloudflare.com","https://cdn.tailwindcss.com"],"font-src":["'self'","https://cdnjs.cloudflare.com"],"img-src":["'self'","data:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
-app.use(express.json({limit:"4mb"}))
+app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'","https://cdn.tailwindcss.com"],"style-src":["'self'","https://cdnjs.cloudflare.com","https://cdn.tailwindcss.com"],"font-src":["'self'","https://cdnjs.cloudflare.com"],"img-src":["'self'","data:","blob:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
+app.use(express.json({limit:"40mb"}))
 app.use(express.urlencoded({extended:false,limit:"16kb"}))
 app.use(express.static(path.join(__dirname,"public"),{index:false,fallthrough:true}))
 
