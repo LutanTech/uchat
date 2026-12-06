@@ -138,7 +138,7 @@
               <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Type a message…"></textarea>
               <button class="send-btn" type="submit" aria-label="Send message"><i class="fas fa-paper-plane"></i></button>
             </div>
-            <p class="composer-hint">Images up to 1 MB. End to end encrypted.</p>
+            <div id="uploadProgress" class="upload-progress" hidden><div class="upload-progress-head"><span id="uploadProgressText">Preparing encrypted image…</span><span>20 MB max</span></div><progress id="uploadProgressBar" max="100" value="0"></progress></div><p class="composer-hint">Images up to 20 MB. End to end encrypted.</p>
           </form>
         </div>
       </section>
@@ -260,6 +260,7 @@
     <div class="dialog-foot"><button type="button" data-close-dialog="blockedUsersDialog" class="button quiet">Close</button></div>
   </dialog>
 
+  <dialog id="imageViewer" class="image-viewer"><button type="button" class="image-viewer-close" data-close-image-viewer aria-label="Close image"><i class="fas fa-times"></i></button><img id="imageViewerImage" alt="Full size image"></dialog>
   <div id="toast" class="toast" role="status"></div>
 
 
