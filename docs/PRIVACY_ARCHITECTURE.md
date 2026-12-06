@@ -42,6 +42,7 @@ The following changes are now in the application code:
 - Removed persistent account creation and last login timestamps, plus session creation timestamps. Session expiry remains necessary for authentication.
 - Removed the separate persistent sender timestamp ledger used by the E2EE relay. The envelope queue still contains sender and recipient identifiers for routing and deduplication.
 - Attachment records now retain only the opaque file ID, conversation ID, storage name, and byte size. The database no longer stores uploader account IDs, attachment hashes, or upload timestamps.
+- Private API responses are marked no store and private to prevent browser and intermediary caching.
 
 The fresh schema no longer creates public post, reply, notification, read receipt, delivery receipt, or device last seen tables and columns. Existing SQLite files are not destructively rewritten. Stop the app and follow [PRIVACY_RESET.md](PRIVACY_RESET.md) to start with the new schema.
 
