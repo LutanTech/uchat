@@ -6,7 +6,8 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
-let selectedImage=null,selectedImageUrl=null
+let selectedImage=null,selectedImageUrl=null,activeGallery=[],activeGalleryIndex=0
+const galleryImages=new Map()
 const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif"])
 function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)}
 async function encryptImage(file){if(!imageTypes.has(file.type))throw new Error("Choose a JPG, PNG, WEBP or GIF image.");if(file.size>20*1024*1024)throw new Error("Images must be 20 MB or smaller.");const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),clear=await file.arrayBuffer(),encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,clear),rawKey=await crypto.subtle.exportKey("raw",key);return {name:file.name.slice(0,120),type:file.type,size:file.size,iv:b64(iv),key:b64(rawKey),data:bytesToBase64(new Uint8Array(encrypted))}}
@@ -120,7 +121,39 @@ async function getConversationKey(conversationId,recipient){
 }
 async function encryptMessage(text){const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},activeAesKey,encoder.encode(text));return {ciphertext:b64(encrypted),nonce:b64(iv),protocolVersion:"uchat-aesgcm-v1"}}
 async function decryptMessage(message){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(message.nonce)},activeAesKey,unb64(message.ciphertext));return decoder.decode(clear)}catch{return "[Unable to decrypt this message]"}}
-function renderMessages(){const el=$("#messages");messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0));el.innerHTML=messages.map(m=>'<article class="message '+(m.is_mine?"mine":"")+'">'+(m.body?'<div class="message-text">'+escapeHTML(m.body)+'</div>':"")+(m.attachment?'<img class="message-image" data-image-message="'+escapeHTML(m.id||m.messageId)+'" alt="'+escapeHTML(m.attachment.name||"Shared image")+'"><span class="image-caption">'+escapeHTML(m.attachment.name||"Image")+'</span>':"")+'<time>'+new Date((m.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(m.is_mine?(m.read_at?" · Read":m.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>').join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"");for(const m of messages){if(!m.attachment)continue;const image=el.querySelector('[data-image-message="'+CSS.escape(m.id||m.messageId)+'"]');if(image&&!image.dataset.loading){image.dataset.loading="1";decryptImage(m.attachment).then(src=>{if(image.isConnected)image.src=src}).catch(error=>{if(image.isConnected)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:m.id||m.messageId})})}}el.scrollTop=el.scrollHeight}
+function renderMessages(){
+    const el=$("#messages")
+    messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0))
+    galleryImages.clear()
+    const html=[],decryptJobs=[]
+    let galleryId=0
+    for(let i=0;i<messages.length;){
+        const message=messages[i],id=message.id||message.messageId
+        if(message.attachment&&!message.body){
+            const group=[message]
+            let j=i+1
+            while(j<messages.length&&messages[j].attachment&&!messages[j].body&&messages[j].is_mine===message.is_mine){group.push(messages[j]);j++}
+            if(group.length>1){
+                const key="gallery-"+(++galleryId),visible=group.slice(0,4)
+                html.push('<article class="message image-message-group '+(message.is_mine?"mine":"")+'"><div class="image-grid" data-gallery-key="'+key+'">'+visible.map((item,index)=>'<button type="button" class="image-grid-item" data-gallery-key="'+key+'" data-gallery-index="'+index+'" aria-label="Open image '+(index+1)+'"><img class="gallery-thumb" alt="'+escapeHTML(item.attachment.name||"Shared image")+'">'+(index===3&&group.length>4?'<span class="image-grid-more">+'+(group.length-4)+'</span>':"")+'</button>').join("")+'</div><time>'+new Date((group[group.length-1].created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+'</time></article>')
+                decryptJobs.push(Promise.all(group.map(item=>decryptImage(item.attachment))).then(sources=>{
+                    galleryImages.set(key,sources.map((src,index)=>({src,alt:group[index].attachment.name||"Shared image"})))
+                    const grid=el.querySelector('[data-gallery-key="'+key+'"]')
+                    if(grid)grid.querySelectorAll(".gallery-thumb").forEach((image,index)=>{image.src=sources[index]})
+                }).catch(error=>logError("image-decrypt",error,{messageIds:group.map(item=>item.id||item.messageId)})))
+                i=j
+                continue
+            }
+        }
+        const article='<article class="message '+(message.is_mine?"mine":"")+'">'+(message.body?'<div class="message-text">'+escapeHTML(message.body)+'</div>':"")+(message.attachment?'<button type="button" class="single-image-button" data-gallery-key="single-'+escapeHTML(id)+'" data-gallery-index="0" aria-label="Open image"><img class="message-image" data-image-message="'+escapeHTML(id)+'" alt="'+escapeHTML(message.attachment.name||"Shared image")+'"></button><span class="image-caption">'+escapeHTML(message.attachment.name||"Image")+'</span>':"")+'<time>'+new Date((message.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(message.is_mine?(message.read_at?" · Read":message.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>'
+        html.push(article)
+        if(message.attachment)decryptJobs.push(decryptImage(message.attachment).then(src=>{galleryImages.set("single-"+id,[{src,alt:message.attachment.name||"Shared image"}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:id})}))
+        i++
+    }
+    el.innerHTML=html.join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
+    Promise.allSettled(decryptJobs)
+    el.scrollTop=el.scrollHeight
+}
 async function refreshSafetyNumber(){
     identityTrusted=false
     if(!activeRecipientProtocolId||!activeConversation)return
@@ -176,8 +209,11 @@ $("#searchResults")?.addEventListener("click",async event=>{const button=event.t
 $("#conversationList")?.addEventListener("contextmenu",event=>{const item=event.target.closest("[data-conversation]");if(!item)return;event.preventDefault();const row=item.closest(".conversation-row"),trigger=row?.querySelector("[data-chat-menu]");trigger?.click()});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")document.querySelectorAll(".conversation-context-menu").forEach(menu=>{menu.hidden=true;menu.closest(".conversation-options")?.querySelector("[data-chat-menu]")?.setAttribute("aria-expanded","false")})});
 $("#conversationList")?.addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
-$("#messages")?.addEventListener("click",event=>{const image=event.target.closest(".message-image");if(!image||!image.src)return;const viewer=$("#imageViewer"),full=$("#imageViewerImage");if(!viewer||!full)return;full.src=image.src;viewer.showModal()})
-$("#imageViewer")?.addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("[data-close-image-viewer]"))event.currentTarget.close()})
+function showGalleryImage(){const viewer=$("#imageViewer"),full=$("#imageViewerImage"),counter=$("#imageViewerCounter"),previous=$("#imageViewerPrevious"),next=$("#imageViewerNext"),item=activeGallery[activeGalleryIndex];if(!item||!viewer||!full)return;full.src=item.src;full.alt=item.alt||"Shared image";counter.textContent=(activeGalleryIndex+1)+" / "+activeGallery.length;previous.hidden=activeGallery.length<2;next.hidden=activeGallery.length<2;viewer.showModal()}
+function moveGallery(direction){if(!activeGallery.length)return;activeGalleryIndex=(activeGalleryIndex+direction+activeGallery.length)%activeGallery.length;showGalleryImage()}
+$("#messages")?.addEventListener("click",event=>{const trigger=event.target.closest("[data-gallery-key]");if(!trigger)return;const gallery=galleryImages.get(trigger.dataset.galleryKey);if(!gallery?.length)return;activeGallery=gallery;activeGalleryIndex=Math.min(Number(trigger.dataset.galleryIndex)||0,gallery.length-1);showGalleryImage()})
+$("#imageViewer")?.addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("[data-close-image-viewer]"))event.currentTarget.close();else if(event.target.closest("#imageViewerPrevious"))moveGallery(-1);else if(event.target.closest("#imageViewerNext"))moveGallery(1)})
+$("#imageViewer")?.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();moveGallery(-1)}else if(event.key==="ArrowRight"){event.preventDefault();moveGallery(1)}})
 $("#attachImage")?.addEventListener("click",()=>$("#imageInput").click())
 $("#imageInput")?.addEventListener("change",()=>{const file=$("#imageInput").files?.[0];if(!file)return;if(!imageTypes.has(file.type)||file.size>20*1024*1024){toast("Choose a JPG, PNG, WEBP or GIF image up to 20 MB.");$("#imageInput").value="";return}selectedImage=file;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=URL.createObjectURL(file);$("#imagePreviewThumb").src=selectedImageUrl;$("#imagePreviewName").textContent=file.name;$("#imagePreview").hidden=false})
 $("#removeSelectedImage")?.addEventListener("click",()=>{selectedImage=null;$("#imageInput").value="";$("#imagePreview").hidden=true;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=null})
