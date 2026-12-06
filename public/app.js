@@ -201,7 +201,7 @@ async function openConversation(id,recipient,protocolId){
     stopTyping();clearTimeout(typingIndicatorTimer);if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation)
     activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;identityTrusted=false;typingVisible=false;activeAesKey=null;historyRequestId++;historyLoading=false;historyHasMore=true;legacyCursor=null;localCursor=null;legacyHasMore=false;historyConversation=id
     $("#messageInput").disabled=false;$("#messageForm button[type=submit]").disabled=false;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#messages").innerHTML='<div class="history-loader" hidden>Loading older messages…</div><div class="empty">Loading messages…</div>'
-    await loadConversations();joinConversation(id);await refreshSafetyNumber()
+    await loadConversations();if(socket?.connected)socket.emit("conversation:join",id);await refreshSafetyNumber()
     if(device){try{activeAesKey=await getConversationKey(id,recipient)}catch(error){console.error("[UChat] Legacy key unavailable:",error.message)}}
     await loadOlderMessages(true)
     await api("/api/conversations/"+id+"/read",{method:"POST",body:"{}"}).catch(()=>{})
