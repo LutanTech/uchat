@@ -162,7 +162,7 @@ function renderMessages(){
         if(message.attachment)decryptJobs.push(decryptImage(message.attachment).then(src=>{galleryImages.set("single-"+id,[{src,alt:message.attachment.name||"Shared image"}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:id})}))
         i++
     }
-    el.innerHTML=html.join("")+pendingUploads.map(renderUploadBubble).join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
+    el.innerHTML=html.join("")+pendingUploads.filter(task=>task.conversationId===activeConversation).map(renderUploadBubble).join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
     Promise.allSettled(decryptJobs)
     el.scrollTop=el.scrollHeight
 }
@@ -275,11 +275,11 @@ async function uploadImageTask(task){
         if(task.cancelled)return
         try{
             const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
-            if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
+            if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
         }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("Image sent, but local history could not be saved.")}
         pendingUploads=pendingUploads.filter(item=>item!==task)
         URL.revokeObjectURL(task.previewUrl)
-        renderMessages()
+        if(activeConversation===task.conversationId)renderMessages()
         loadConversations().catch(()=>{})
     }catch(error){
         window.UChatE2EE?.setUploadProgressListener?.(null)
