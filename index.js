@@ -64,6 +64,7 @@ app.use((req,res,next)=>{
 })
 app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
 app.get("/chat",(req,res)=>res.sendFile(path.join(__dirname,"public","chat.html")) )
+app.use("/api",(req,res,next)=>{res.set("Cache-Control","no-store, private");res.set("Pragma","no-cache");next()})
 app.use("/api",createMessagingRouter({requireAuth,io,sameOrigin}))
 app.use("/api",createE2EERelayRouter({requireAuth,io,sameOrigin}))
 app.get("/api/health",(req,res)=>res.json({status:"ok",service:"UChat"}))
