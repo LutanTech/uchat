@@ -194,7 +194,7 @@ async function loadOlderMessages(initial=false){
     let loader=el.querySelector(".history-loader");if(!loader){loader=document.createElement("div");loader.className="history-loader";el.prepend(loader)}loader.hidden=false;loader.textContent=initial?"Loading messages…":"Loading older messages…"
     try{
         const jobs=[]
-        if(device){const query=new URLSearchParams({limit:"31"});if(legacyCursor){query.set("before",String(legacyCursor.created_at));query.set("beforeId",legacyCursor.id)}jobs.push(api("/api/conversations/"+conversationId+"/messages?"+query).then(async data=>{const page=data.messages.slice(0,30);legacyCursor=page.length?{created_at:page[0].created_at,id:page[0].id}:legacyCursor;legacyHasMore=!!data.hasMore;return Promise.all(page.map(async message=>({...message,body:await decryptMessage(message)})))}))}
+        if(device){const query=new URLSearchParams({limit:"30"});if(legacyCursor){query.set("before",String(legacyCursor.created_at));query.set("beforeId",legacyCursor.id)}jobs.push(api("/api/conversations/"+conversationId+"/messages?"+query).then(async data=>{const page=data.messages;legacyCursor=page.length?{created_at:page[0].created_at,id:page[0].id}:legacyCursor;legacyHasMore=!!data.hasMore;return Promise.all(page.map(async message=>({...message,body:await decryptMessage(message)})))}))}
         jobs.push(window.UChatE2EE.loadAppMessages(conversationId,localCursor,30))
         const results=await Promise.all(jobs)
         if(conversationId!==activeConversation)return
