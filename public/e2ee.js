@@ -196910,6 +196910,7 @@ var UChatE2EE = (() => {
   // src/e2ee-client.js
   var e2ee_client_exports = {};
   __export(e2ee_client_exports, {
+    cancelCurrentUpload: () => cancelCurrentUpload,
     createUChatE2EE: () => createUChatE2EE,
     loadAppMessages: () => loadAppMessages,
     saveAppMessage: () => saveAppMessage,
@@ -249956,6 +249957,10 @@ var UChatE2EE = (() => {
   // src/e2ee-client.js
   var encoder = new TextEncoder();
   var uploadProgressListener = null;
+  var activeUploadXhrs = /* @__PURE__ */ new Set();
+  function cancelCurrentUpload() {
+    for (const xhr of activeUploadXhrs) if (xhr.readyState !== XMLHttpRequest.DONE) xhr.abort();
+  }
   function setUploadProgressListener(listener) {
     uploadProgressListener = typeof listener === "function" ? listener : null;
   }
@@ -250126,6 +250131,8 @@ var UChatE2EE = (() => {
       void ("[UChat E2EE][KEY TRACE] Encrypted envelope sent", { targetUserId: body.targetUserId, targetDeviceId: body.targetDeviceId, senderUserId: body.senderUserId, senderDeviceId: body.senderDeviceId, recipientRegistrationId: body.recipientRegistrationId, messageType: body.messageType, ciphertextBytes: envelope.ciphertext?.byteLength ?? envelope.ciphertext?.length ?? null });
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
+        activeUploadXhrs.add(xhr);
+        const cleanup = () => activeUploadXhrs.delete(xhr);
         xhr.open("POST", "/api/e2ee/envelopes");
         xhr.withCredentials = true;
         xhr.setRequestHeader("Content-Type", "application/json");
@@ -250133,6 +250140,7 @@ var UChatE2EE = (() => {
           if (event.lengthComputable) uploadProgressListener?.(event.loaded, event.total);
         });
         xhr.addEventListener("load", () => {
+          cleanup();
           const data = (() => {
             try {
               return JSON.parse(xhr.responseText);
@@ -250143,9 +250151,18 @@ var UChatE2EE = (() => {
           if (xhr.status >= 200 && xhr.status < 300) resolve(data);
           else reject(new Error(data.error || "The encryption relay request failed."));
         });
-        xhr.addEventListener("error", () => reject(new Error("The image upload failed. Check your connection and try again.")));
-        xhr.addEventListener("timeout", () => reject(new Error("The image upload timed out.")));
-        xhr.addEventListener("abort", () => reject(new Error("The image upload was cancelled.")));
+        xhr.addEventListener("error", () => {
+          cleanup();
+          reject(new Error("The image upload failed. Check your connection and try again."));
+        });
+        xhr.addEventListener("timeout", () => {
+          cleanup();
+          reject(new Error("The image upload timed out."));
+        });
+        xhr.addEventListener("abort", () => {
+          cleanup();
+          reject(new Error("The image upload was cancelled."));
+        });
         xhr.timeout = 18e4;
         xhr.send(JSON.stringify(body));
       });
