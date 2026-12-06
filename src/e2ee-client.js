@@ -118,9 +118,6 @@ class UChatRelay{
     }
     async getIdentityKey(userId,identityType="aci"){
         const {identity}=await this.request("/e2ee/identity/"+encodeURIComponent(userId)+"?type="+identityType)
-        console.groupCollapsed("[UChat E2EE][KEY TRACE] Identity key returned to Signal SDK")
-        void ({userId,identityType,identity})
-        console.groupEnd()
         return identity
     }
     async uploadPreKeys(userId,deviceId,keys,identityType="aci"){
@@ -129,9 +126,6 @@ class UChatRelay{
     }
     async fetchPreKeyBundle(userId,deviceId,_fetcherUserId,identityType="aci"){
         const {bundle}=await this.request("/e2ee/prekeys/"+encodeURIComponent(userId)+"/"+deviceId+"?type="+identityType)
-        console.groupCollapsed("[UChat E2EE][KEY TRACE] Prekey bundle returned to Signal SDK")
-        void ({userId,deviceId,identityType,bundle})
-        console.groupEnd()
         return bundle
     }
     async getPreKeyInventory(userId,deviceId,identityType="aci"){
@@ -180,7 +174,6 @@ class UChatRelay{
     }
     async send(envelope){
         const body={...envelope,ciphertext:bytesToBase64(envelope.ciphertext)}
-        void ("[UChat E2EE][KEY TRACE] Encrypted envelope sent",{targetUserId:body.targetUserId,targetDeviceId:body.targetDeviceId,senderUserId:body.senderUserId,senderDeviceId:body.senderDeviceId,recipientRegistrationId:body.recipientRegistrationId,messageType:body.messageType,ciphertextBytes:envelope.ciphertext?.byteLength??envelope.ciphertext?.length??null})
         return new Promise((resolve,reject)=>{
             const xhr=new XMLHttpRequest()
             activeUploadXhrs.add(xhr)
