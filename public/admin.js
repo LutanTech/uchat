@@ -17,15 +17,11 @@ function showLogin(){
     $("#adminDashboard").hidden=true
     $("#adminLogout").hidden=true
 }
-function date(value){
-    if(!value)return "Never"
-    return new Date(Number(value)*1000).toLocaleString()
-}
 function renderAccounts(){
     const query=$("#accountSearch").value.trim().toLowerCase()
     const filtered=accounts.filter(user=>[user.username,user.public_name,String(user.id)].some(value=>String(value||"").toLowerCase().includes(query)))
     $("#accountCount").textContent=accounts.length
-    $("#accountRows").innerHTML=filtered.length?filtered.map(user=>'<tr><td><strong>'+escapeHTML(user.username)+'</strong><small>#'+Number(user.id)+'</small></td><td>'+escapeHTML(user.public_name||"")+'</td><td>'+escapeHTML(date(user.created_at))+'</td><td>'+Number(user.device_count||0)+'</td><td><span class="account-state '+(user.active?"active":"inactive")+'">'+(user.active?"Active":"Disabled")+'</span></td><td><button class="account-delete" type="button" data-delete="'+Number(user.id)+'" data-username="'+escapeHTML(user.username)+'">Delete</button></td></tr>').join(""):'<tr><td colspan="6" class="admin-empty">No matching accounts.</td></tr>'
+    $("#accountRows").innerHTML=filtered.length?filtered.map(user=>'<tr><td><strong>'+escapeHTML(user.username)+'</strong><small>#'+Number(user.id)+'</small></td><td>'+escapeHTML(user.public_name||"")+'</td><td>'+Number(user.device_count||0)+'</td><td><span class="account-state '+(user.active?"active":"inactive")+'">'+(user.active?"Active":"Blocked")+'</span></td><td>'+escapeHTML(user.ban_reason||"")+'</td><td>'+(user.active?'<button class="account-delete" type="button" data-ban="'+Number(user.id)+'">Block</button>':'<button class="account-unblock" type="button" data-unban="'+Number(user.id)+'">Unblock</button>')+' <button class="account-delete" type="button" data-delete="'+Number(user.id)+'" data-username="'+escapeHTML(user.username)+'">Delete</button></td></tr>').join(""):'<tr><td colspan="6" class="admin-empty">No matching accounts.</td></tr>'
 }
 async function loadAccounts(){
     $("#adminStatus").textContent="Loading accounts…"
@@ -60,16 +56,13 @@ $("#adminLogout").addEventListener("click",async()=>{
 $("#accountSearch").addEventListener("input",renderAccounts)
 $("#refreshAccounts").addEventListener("click",loadAccounts)
 $("#accountRows").addEventListener("click",async event=>{
-    const button=event.target.closest("[data-delete]")
-    if(!button)return
-    const id=Number(button.dataset.delete),username=button.dataset.username
-    if(!confirm('Permanently delete "'+username+'"? This removes its conversations, messages, posts, keys, devices and sessions. This cannot be undone.'))return
-    button.disabled=true
-    try{
-        const result=await request("/api/admin/users/"+id,{method:"DELETE"})
-        accounts=accounts.filter(user=>user.id!==id)
-        renderAccounts()
-        $("#adminStatus").textContent="Deleted "+result.deleted.username+" ("+result.deleted.publicName+")"
-    }catch(error){$("#adminStatus").textContent=error.message;button.disabled=false}
+    const ban=event.target.closest("[data-ban]"),unban=event.target.closest("[data-unban]"),remove=event.target.closest("[data-delete]")
+    if(ban){const id=Number(ban.dataset.ban),reason=prompt("Why is this account being blocked?","Abusive or disruptive behaviour")||"";if(!confirm("Block this account immediately? Existing sessions will be signed out."))return;ban.disabled=true;try{await request("/api/admin/users/"+id+"/ban",{method:"POST",body:JSON.stringify({reason})});await loadAccounts();$("#adminStatus").textContent="Account blocked."}catch(error){$("#adminStatus").textContent=error.message;ban.disabled=false}return}
+    if(unban){const id=Number(unban.dataset.unban);if(!confirm("Restore this account's access?"))return;unban.disabled=true;try{await request("/api/admin/users/"+id+"/unban",{method:"POST",body:"{}"});await loadAccounts();$("#adminStatus").textContent="Account unblocked."}catch(error){$("#adminStatus").textContent=error.message;unban.disabled=false}return}
+    if(!remove)return
+    const id=Number(remove.dataset.delete),username=remove.dataset.username
+    if(!confirm('Permanently delete "'+username+'"? This removes its conversations, posts, keys, devices and sessions. This cannot be undone.'))return
+    remove.disabled=true
+    try{await request("/api/admin/users/"+id,{method:"DELETE"});accounts=accounts.filter(user=>user.id!==id);renderAccounts();$("#adminStatus").textContent="Account deleted."}catch(error){$("#adminStatus").textContent=error.message;remove.disabled=false}
 })
 request("/api/admin/session").then(()=>{showDashboard();return loadAccounts()}).catch(()=>showLogin())
