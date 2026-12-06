@@ -84,7 +84,7 @@ async function setupSignal(){
             return
         }
         let saved
-        try{saved=await window.UChatE2EE.saveAppMessage({...message,conversationId:payload.conversationId,content:payload,is_mine:false})}catch(error){logError("incoming-local-save",error,{messageId:message?.messageId,conversationId:payload.conversationId});throw error}
+        try{saved=await window.UChatE2EE.saveAppMessage({...message,receivedAt:(Number.isSafeInteger(Number(payload.sentAt))&&Number(payload.sentAt)>=1577836800000&&Number(payload.sentAt)<Date.now()+300000)?Number(payload.sentAt):Date.now(),conversationId:payload.conversationId,content:payload,is_mine:false})}catch(error){logError("incoming-local-save",error,{messageId:message?.messageId,conversationId:payload.conversationId});throw error}
         if(activeConversation===saved.conversationId&&!messages.some(item=>item.id===saved.messageId)){
             messages.push({...saved,id:saved.messageId,body:saved.body,is_mine:false})
             renderMessages()
@@ -147,7 +147,7 @@ function renderUploadBubble(tasks){
 function updateUploadBubble(task){const batch=pendingUploads.filter(item=>item.batchId===task.batchId);const bubble=$("#messages [data-upload-batch='"+CSS.escape(task.batchId)+"']");if(!bubble)return;const total=batch.reduce((sum,item)=>sum+item.file.size,0),done=batch.reduce((sum,item)=>sum+item.file.size*(item.progress||0)/100,0),progress=total?Math.round(done/total*100):0,bar=bubble.querySelector(".upload-batch-track progress"),label=bubble.querySelector(".upload-batch-progress strong"),button=bubble.querySelector("[data-upload-batch-action]");if(bar)bar.value=progress;if(label)label.textContent=progress+"%";if(button){const active=batch.some(item=>!["sent","failed","cancelled"].includes(item.status)),locked=batch.some(item=>item.status==="cancelling"||item.status==="saving"||item.status==="sending");button.disabled=locked;button.dataset.uploadBatchAction=active?"cancel":"retry";button.innerHTML='<i class="fas '+(active?"fa-xmark":"fa-rotate-right")+'"></i>'}const note=bubble.querySelector(".pending-image-name"),failed=batch.filter(item=>item.status==="failed"||item.status==="cancelled").length;if(note)note.textContent=batch.length+" files · "+(failed?failed+" need attention":batch.every(item=>item.status==="sent")?"Upload complete":"Uploading files");if(task.previewUrl&&activeGallery.length&&activeGallery[activeGalleryIndex]?.pendingTask===task)showGalleryImage()}
 function renderMessages(){
     const el=$("#messages")
-    messages.sort((a,b)=>(Number(a.created_at)||0)-(Number(b.created_at)||0)||String(a.id||a.messageId||"").localeCompare(String(b.id||b.messageId||"")))
+    messages.sort((a,b)=>(Number(a.receivedAt)||((Number(a.created_at)||0)*1000))-(Number(b.receivedAt)||((Number(b.created_at)||0)*1000))||String(a.id||a.messageId||"").localeCompare(String(b.id||b.messageId||"")) )
     galleryImages.clear()
     const html=[],decryptJobs=[]
     let galleryId=0
@@ -324,12 +324,12 @@ async function uploadFileTask(task){
         window.UChatE2EE?.setUploadProgressListener?.(null)
         if(task.cancelled)return
         task.progress=100;task.status="sending";updateUploadBubble(task)
-        const payload={body:task.body||"",conversationId:task.conversationId,attachment}
+        const payload={body:task.body||"",conversationId:task.conversationId,attachment,sentAt:Date.now()}
         const result=await signalClient.send(task.recipientProtocolId,payload)
         if(task.cancelled)return
         task.status="saving";updateUploadBubble(task)
         try{
-            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
+            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:payload.sentAt,is_mine:true})
             if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
         }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("File sent, but local history could not be saved.")}
         task.status="sent"
@@ -376,7 +376,7 @@ $("#messageForm")?.addEventListener("submit",async event=>{
     if(!activeConversation||!activeRecipientProtocolId||!signalClient){toast("Secure messaging is not ready.");return}
     if(files.length){queueFileUploads(files,body);input.value="";return}
     button.disabled=true
-    const payload={body,conversationId:activeConversation}
+    const payload={body,conversationId:activeConversation,sentAt:Date.now()}
     try{
         const result=await signalClient.send(activeRecipientProtocolId,payload)
         input.value=""
