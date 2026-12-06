@@ -122,16 +122,16 @@ async function getConversationKey(conversationId,recipient){
 async function encryptMessage(text){const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},activeAesKey,encoder.encode(text));return {ciphertext:b64(encrypted),nonce:b64(iv),protocolVersion:"uchat-aesgcm-v1"}}
 async function decryptMessage(message){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(message.nonce)},activeAesKey,unb64(message.ciphertext));return decoder.decode(clear)}catch{return "[Unable to decrypt this message]"}}
 function renderUploadBubble(task){
-    const progress=Math.max(0,Math.min(100,Math.round(task.progress||0))),retry=task.status==="cancelled"||task.status==="failed"
-    return '<article class="message pending-image mine" data-upload-id="'+task.id+'"><div class="pending-image-frame"><img src="'+escapeHTML(task.previewUrl)+'" alt="'+escapeHTML(task.file.name)+'"><div class="upload-overlay"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="upload-ring-track" cx="22" cy="22" r="18"></circle><circle class="upload-ring-value" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="'+(113.1-(113.1*progress/100))+'"></circle></svg><button type="button" data-upload-action="'+(retry?"retry":"cancel")+'" data-upload-id="'+task.id+'" aria-label="'+(retry?"Retry upload":"Cancel upload")+'"><i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i></button><span class="upload-percent">'+(retry?(task.status==="failed"?"Failed":"Cancelled"):progress+"%")+'</span></div></div><small class="pending-image-name">'+escapeHTML(task.file.name)+'</small></article>'
+    const progress=Math.max(0,Math.min(100,Math.round(task.progress||0))),retry=task.status==="cancelled"||task.status==="failed",locked=task.status==="cancelling"||task.status==="saving"
+    return '<article class="message pending-image mine" data-upload-id="'+task.id+'"><div class="pending-image-frame"><img src="'+escapeHTML(task.previewUrl)+'" alt="'+escapeHTML(task.file.name)+'"><div class="upload-overlay"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="upload-ring-track" cx="22" cy="22" r="18"></circle><circle class="upload-ring-value" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="'+(113.1-(113.1*progress/100))+'"></circle></svg><button type="button" '+(locked?"disabled ":"")+'data-upload-action="'+(retry?"retry":"cancel")+'" data-upload-id="'+task.id+'" aria-label="'+(retry?"Retry upload":"Cancel upload")+'"><i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i></button><span class="upload-percent">'+(task.status==="saving"?"Saving…":task.status==="cancelling"?"Cancelling…":retry?(task.status==="failed"?"Failed":"Cancelled"):progress+"%")+'</span></div></div><small class="pending-image-name">'+escapeHTML(task.file.name)+'</small></article>'
 }
 function updateUploadBubble(task){
     const bubble=$("#messages [data-upload-id='"+CSS.escape(task.id)+"']")
     if(!bubble)return
     const progress=Math.max(0,Math.min(100,Math.round(task.progress||0))),ring=bubble.querySelector(".upload-ring-value"),label=bubble.querySelector(".upload-percent"),button=bubble.querySelector("[data-upload-action]")
     if(ring)ring.setAttribute("stroke-dashoffset",String(113.1-(113.1*progress/100)))
-    if(label)label.textContent=task.status==="failed"?"Failed":task.status==="cancelled"?"Cancelled":progress+"%"
-    if(button){const retry=task.status==="failed"||task.status==="cancelled";button.dataset.uploadAction=retry?"retry":"cancel";button.setAttribute("aria-label",retry?"Retry upload":"Cancel upload");button.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}
+    if(label)label.textContent=task.status==="saving"?"Saving…":task.status==="cancelling"?"Cancelling…":task.status==="failed"?"Failed":task.status==="cancelled"?"Cancelled":progress+"%"
+    if(button){const retry=task.status==="failed"||task.status==="cancelled",locked=task.status==="cancelling"||task.status==="saving";button.disabled=locked;button.dataset.uploadAction=retry?"retry":"cancel";button.setAttribute("aria-label",retry?"Retry upload":"Cancel upload");button.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}
 }
 function renderMessages(){
     const el=$("#messages")
@@ -251,10 +251,10 @@ $("#imagePreview")?.addEventListener("click",event=>{
 })
 function cancelPendingUpload(id){
     const task=pendingUploads.find(item=>item.id===id)
-    if(!task||task.status==="sent")return
+    if(!task||task.status==="sent"||task.status==="saving"||task.status==="cancelling")return
     task.cancelled=true
-    task.status="cancelled"
-    if(activeUpload===task)window.UChatE2EE?.cancelCurrentUpload?.()
+    if(activeUpload===task){task.status="cancelling";if(task.status==="uploading")window.UChatE2EE?.cancelCurrentUpload?.()}
+    else{task.status="cancelled";uploadQueue=uploadQueue.filter(item=>item!==task)}
     updateUploadBubble(task)
 }
 async function uploadImageTask(task){
@@ -273,6 +273,7 @@ async function uploadImageTask(task){
         const result=await signalClient.send(task.recipientProtocolId,payload)
         window.UChatE2EE?.setUploadProgressListener?.(null)
         if(task.cancelled)return
+        task.status="saving";task.progress=100;updateUploadBubble(task)
         try{
             const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
             if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
@@ -287,7 +288,7 @@ async function uploadImageTask(task){
         task.error=error.message
         logError("image-upload",error,{file:task.file.name,conversationId:task.conversationId})
         updateUploadBubble(task)
-    }finally{if(activeUpload===task)activeUpload=null}
+    }finally{if(activeUpload===task){activeUpload=null;if(task.cancelled&&task.status==="cancelling"){task.status="cancelled";updateUploadBubble(task)}}}
 }
 async function runUploadQueue(){
     if(uploadQueueRunning)return
