@@ -253,7 +253,7 @@ function cancelPendingUpload(id){
     const task=pendingUploads.find(item=>item.id===id)
     if(!task||task.status==="sent"||task.status==="saving"||task.status==="cancelling")return
     task.cancelled=true
-    if(activeUpload===task){task.status="cancelling";if(task.status==="uploading")window.UChatE2EE?.cancelCurrentUpload?.()}
+    if(activeUpload===task){const wasUploading=task.status==="uploading";task.status="cancelling";if(wasUploading)window.UChatE2EE?.cancelCurrentUpload?.()}
     else{task.status="cancelled";uploadQueue=uploadQueue.filter(item=>item!==task)}
     updateUploadBubble(task)
 }
