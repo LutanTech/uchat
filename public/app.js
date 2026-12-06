@@ -331,6 +331,8 @@ async function uploadFileTask(task){
             if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
         }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("File sent, but local history could not be saved.")}
         task.status="sent"
+        for(const item of activeGallery)if(item.pendingTask===task)delete item.pendingTask
+        if(activeGallery.length&&$("#imageViewer")?.open)showGalleryImage()
         const batchItems=pendingUploads.filter(item=>item.batchId===task.batchId)
         if(batchItems.every(item=>item.status==="sent")){for(const item of batchItems)if(item.previewUrl)URL.revokeObjectURL(item.previewUrl);pendingUploads=pendingUploads.filter(item=>item.batchId!==task.batchId)}
         if(activeConversation===task.conversationId)renderMessages()
