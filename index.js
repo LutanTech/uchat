@@ -164,7 +164,7 @@ app.post("/api/posts",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
 
 app.get("/api/posts/:id/replies",requireAuth,async(req,res,next)=>{
     try{
-        const post=await get("SELECT id FROM posts WHERE id=? AND expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
+        const post=await get("SELECT p.id FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.expires_at>? AND u.active=1",[Number(req.params.id),Math.floor(Date.now()/1000)])
         if(!post)return res.status(404).json({error:"Post not found."})
         const replies=await all("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? AND u.active=1 ORDER BY r.created_at ASC,r.id ASC LIMIT 100",[post.id])
         res.json({replies})
@@ -172,7 +172,7 @@ app.get("/api/posts/:id/replies",requireAuth,async(req,res,next)=>{
 })
 app.post("/api/posts/:id/replies",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
     try{
-        const post=await get("SELECT p.id,p.user_id,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
+        const post=await get("SELECT p.id,p.user_id,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.expires_at>? AND u.active=1",[Number(req.params.id),Math.floor(Date.now()/1000)])
         if(!post)return res.status(404).json({error:"Post not found."})
         const body=typeof req.body.body==="string"?req.body.body.trim():""
         if(!body||body.length>1000)return res.status(400).json({error:"Replies must contain between 1 and 1000 characters."})
