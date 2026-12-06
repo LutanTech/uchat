@@ -145,7 +145,7 @@ app.delete("/api/admin/users/:id",requireAdmin,sameOrigin,async(req,res,next)=>{
 app.get("/api/posts",requireAuth,async(req,res,next)=>{
     try{
         await run("DELETE FROM posts WHERE expires_at<=?",[Math.floor(Date.now()/1000)])
-        const posts=await all("SELECT p.id,p.body,p.created_at,p.expires_at,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.expires_at>? AND u.active=1 AND u.active=1 ORDER BY p.created_at DESC LIMIT 100",[Math.floor(Date.now()/1000)])
+        const posts=await all("SELECT p.id,p.body,p.created_at,p.expires_at,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.expires_at>? AND u.active=1 ORDER BY p.created_at DESC LIMIT 100",[Math.floor(Date.now()/1000)])
         res.json({posts})
     }catch(error){next(error)}
 })
@@ -166,7 +166,7 @@ app.get("/api/posts/:id/replies",requireAuth,async(req,res,next)=>{
     try{
         const post=await get("SELECT id FROM posts WHERE id=? AND expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
         if(!post)return res.status(404).json({error:"Post not found."})
-        const replies=await all("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? ORDER BY r.created_at ASC,r.id ASC LIMIT 100",[post.id])
+        const replies=await all("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? AND u.active=1 ORDER BY r.created_at ASC,r.id ASC LIMIT 100",[post.id])
         res.json({replies})
     }catch(error){next(error)}
 })
@@ -205,7 +205,7 @@ app.delete("/api/posts/:id",requireAuth,sameOrigin,async(req,res,next)=>{
     try{
         const result=await run("DELETE FROM posts WHERE id=? AND user_id=?",[Number(req.params.id),req.user.user_id])
         if(!result.changes)return res.status(404).json({error:"Post not found."})
-        io.emit("wall:delete",{id:Number(req.params.id)})
+        for(const member of await all("SELECT id FROM users WHERE active=1"))io.to("user:"+member.id).emit("wall:delete",{id:Number(req.params.id)})
         res.json({success:true})
     }catch(error){next(error)}
 })
