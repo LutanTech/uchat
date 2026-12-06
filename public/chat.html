@@ -48,6 +48,9 @@
             </a>
             <div class="menu-divider mobile-only"></div>
 
+            <button id="toggleWallOverlay" class="button quiet menu-item" type="button">
+              <i class="fas fa-stream"></i><span>Wall</span>
+            </button>
             <button id="openAccountOverlay" class="button quiet menu-item" type="button" aria-label="Account">
               <i class="fas fa-user-circle"></i>
               <span id="identity" class="identity" hidden></span>
@@ -111,6 +114,7 @@
               </button>
               <div class="avatar-badge">
                 <i class="fas fa-user-astronaut"></i>
+                
               </div>
               <div class="recipient-meta">
                 <strong id="chatRecipient"></strong>
@@ -140,6 +144,31 @@
       </section>
     </div>
   </section>
+
+  <main id="wallSection" class="layout" hidden>
+    <section class="wall">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">COMMUNITY</p>
+          <h2>Public wall</h2>
+        </div>
+        <span class="expiry"><i class="fas fa-clock"></i><span>Posts disappear after 24 hours</span></span>
+      </div>
+
+      <form id="postForm" class="post-form" hidden>
+        <textarea id="postBody" maxlength="1000" placeholder="What would you like to share?" required></textarea>
+        <div class="form-foot">
+          <span><i class="fas fa-eye"></i> Visible to members</span>
+          <button class="button" type="submit"><i class="fas fa-paper-plane"></i><span>Publish</span></button>
+        </div>
+      </form>
+
+      <div id="wallHint" class="wall-hint">Sign in to view the community wall and join the conversation.</div>
+      <div id="posts" class="posts">
+        <div class="empty">Loading the wall…</div>
+      </div>
+    </section>
+  </main>
 
   <dialog id="authDialog" class="auth-dialog overlay-dialog">
     <div class="dialog-head">
