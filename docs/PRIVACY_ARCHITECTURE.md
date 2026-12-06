@@ -40,6 +40,7 @@ The following changes are now in the application code:
 - Removed public activity timestamps from the conversation list.
 - Removed the administrator account listing and deletion interface so it no longer exposes a directory of login names, public aliases, protocol IDs, and device counts.
 - Removed persistent account creation and last login timestamps, plus session creation timestamps. Session expiry remains necessary for authentication.
+- Removed the separate persistent sender timestamp ledger used by the E2EE relay. The envelope queue still contains sender and recipient identifiers for routing and deduplication.
 
 The fresh schema no longer creates public post, reply, notification, read receipt, delivery receipt, or device last seen tables and columns. Existing SQLite files are not destructively rewritten. Stop the app and follow [PRIVACY_RESET.md](PRIVACY_RESET.md) to start with the new schema.
 
