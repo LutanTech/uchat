@@ -9,9 +9,8 @@ const encoder=new TextEncoder(),decoder=new TextDecoder()
 let selectedImages=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0
 const galleryImages=new Map()
 const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif"])
-function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)}
-async function encryptImage(file){if(!imageTypes.has(file.type))throw new Error("Choose a JPG, PNG, WEBP or GIF image.");if(file.size>20*1024*1024)throw new Error("Images must be 20 MB or smaller.");const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),clear=await file.arrayBuffer(),encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,clear),rawKey=await crypto.subtle.exportKey("raw",key);return {name:file.name.slice(0,120),type:file.type,size:file.size,iv:b64(iv),key:b64(rawKey),data:bytesToBase64(new Uint8Array(encrypted))}}
-async function decryptImage(attachment){if(!attachment||!imageTypes.has(attachment.type)||typeof attachment.data!=="string"||typeof attachment.key!=="string"||typeof attachment.iv!=="string")throw new Error("Invalid encrypted image.");const key=await crypto.subtle.importKey("raw",unb64(attachment.key),{name:"AES-GCM"},false,["decrypt"]),clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(attachment.iv)},key,unb64(attachment.data));return "data:"+attachment.type+";base64,"+bytesToBase64(new Uint8Array(clear))}
+async function encryptImage(file){if(!imageTypes.has(file.type))throw new Error("Choose a JPG, PNG, WEBP or GIF image.");if(file.size>20*1024*1024)throw new Error("Images must be 20 MB or smaller.");const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),clear=await file.arrayBuffer(),encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,clear),rawKey=await crypto.subtle.exportKey("raw",key);return {metadata:{name:file.name.slice(0,120),type:file.type,size:file.size,iv:b64(iv),key:b64(rawKey)},bytes:new Uint8Array(encrypted)}}
+async function decryptImage(attachment,conversationId){if(!attachment||!imageTypes.has(attachment.type)||typeof attachment.key!=="string"||typeof attachment.iv!=="string")throw new Error("Invalid encrypted image.");const key=await crypto.subtle.importKey("raw",unb64(attachment.key),{name:"AES-GCM"},false,["decrypt"]);let encrypted;if(typeof attachment.data==="string"){encrypted=unb64(attachment.data)}else{if(typeof attachment.fileId!=="string"||!conversationId)throw new Error("Image file reference is missing.");const signed=await api("/api/e2ee/files/"+encodeURIComponent(attachment.fileId)+"/url?conversationId="+encodeURIComponent(conversationId));const response=await fetch(signed.url,{credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Image could not be fetched ("+response.status+").");encrypted=new Uint8Array(await response.arrayBuffer());if(attachment.sha256){const digest=await crypto.subtle.digest("SHA-256",encrypted),hash=[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,"0")).join("");if(hash!==attachment.sha256)throw new Error("Image file integrity check failed.")}}const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(attachment.iv)},key,encrypted);return URL.createObjectURL(new Blob([clear],{type:attachment.type}))}
 const b64=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
 const unb64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
@@ -143,7 +142,7 @@ function renderMessages(){
             if(group.length>1){
                 const key="gallery-"+(++galleryId),visible=group.slice(0,4)
                 html.push('<article class="message image-message-group '+(message.is_mine?"mine":"")+'"><div class="image-grid" data-gallery-key="'+key+'">'+visible.map((item,index)=>'<button type="button" class="image-grid-item" data-gallery-key="'+key+'" data-gallery-index="'+index+'" aria-label="Open image '+(index+1)+'"><img class="gallery-thumb" alt="'+escapeHTML(item.attachment.name||"Shared image")+'">'+(index===3&&group.length>4?'<span class="image-grid-more">+'+(group.length-4)+'</span>':"")+'</button>').join("")+'</div><time>'+new Date((group[group.length-1].created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+'</time></article>')
-                decryptJobs.push(Promise.all(group.map(item=>decryptImage(item.attachment))).then(sources=>{
+                decryptJobs.push(Promise.all(group.map(item=>decryptImage(item.attachment,activeConversation))).then(sources=>{
                     galleryImages.set(key,sources.map((src,index)=>({src,alt:group[index].attachment.name||"Shared image"})))
                     const grid=el.querySelector('[data-gallery-key="'+key+'"]')
                     if(grid)grid.querySelectorAll(".gallery-thumb").forEach((image,index)=>{image.src=sources[index]})
@@ -154,7 +153,7 @@ function renderMessages(){
         }
         const article='<article class="message '+(message.is_mine?"mine":"")+'">'+(message.body?'<div class="message-text">'+escapeHTML(message.body)+'</div>':"")+(message.attachment?'<button type="button" class="single-image-button" data-gallery-key="single-'+escapeHTML(id)+'" data-gallery-index="0" aria-label="Open image"><img class="message-image" data-image-message="'+escapeHTML(id)+'" alt="'+escapeHTML(message.attachment.name||"Shared image")+'"></button><span class="image-caption">'+escapeHTML(message.attachment.name||"Image")+'</span>':"")+'<time>'+new Date((message.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(message.is_mine?(message.read_at?" · Read":message.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>'
         html.push(article)
-        if(message.attachment)decryptJobs.push(decryptImage(message.attachment).then(src=>{galleryImages.set("single-"+id,[{src,alt:message.attachment.name||"Shared image"}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:id})}))
+        if(message.attachment)decryptJobs.push(decryptImage(message.attachment,activeConversation).then(src=>{galleryImages.set("single-"+id,[{src,alt:message.attachment.name||"Shared image"}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:id})}))
         i++
     }
     el.innerHTML=html.join("")+[...new Set(pendingUploads.filter(task=>task.conversationId===activeConversation).map(task=>task.batchId))].map(batchId=>renderUploadBubble(pendingUploads.filter(task=>task.batchId===batchId))).join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
@@ -246,7 +245,7 @@ $("#searchResults")?.addEventListener("click",async event=>{const button=event.t
 $("#conversationList")?.addEventListener("contextmenu",event=>{const item=event.target.closest("[data-conversation]");if(!item)return;event.preventDefault();const row=item.closest(".conversation-row"),trigger=row?.querySelector("[data-chat-menu]");trigger?.click()});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")document.querySelectorAll(".conversation-context-menu").forEach(menu=>{menu.hidden=true;menu.closest(".conversation-options")?.querySelector("[data-chat-menu]")?.setAttribute("aria-expanded","false")})});
 $("#conversationList")?.addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
-function showGalleryImage(){const viewer=$("#imageViewer"),full=$("#imageViewerImage"),counter=$("#imageViewerCounter"),previous=$("#imageViewerPrevious"),next=$("#imageViewerNext"),item=activeGallery[activeGalleryIndex],status=$("#imageViewerUploadStatus"),action=$("#imageViewerUploadAction");if(!item||!viewer||!full)return;full.src=item.src;full.alt=item.alt||"Shared image";counter.textContent=(activeGalleryIndex+1)+" / "+activeGallery.length;previous.hidden=activeGallery.length<2;next.hidden=activeGallery.length<2;if(item.pendingTask){const task=item.pendingTask,progress=Math.round(task.progress||0),retry=task.status==="failed"||task.status==="cancelled",locked=task.status==="saving"||task.status==="cancelling";status.hidden=false;status.textContent=task.status==="saving"?"Saving":task.status==="cancelling"?"Cancelling":retry?(task.status==="failed"?"Failed":"Cancelled"):task.status==="sent"?"Sent":progress+"%";const ring=$("#imageViewerUploadRing");if(ring)ring.setAttribute("stroke-dashoffset",String(113.1-(113.1*progress/100)));action.hidden=task.status==="sent";action.disabled=locked;action.dataset.uploadAction=retry?"retry":"cancel";action.dataset.uploadId=task.id;action.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}else{status.hidden=true;action.hidden=true}if(!viewer.open)viewer.showModal()}
+function showGalleryImage(){const viewer=$("#imageViewer"),full=$("#imageViewerImage"),counter=$("#imageViewerCounter"),previous=$("#imageViewerPrevious"),next=$("#imageViewerNext"),item=activeGallery[activeGalleryIndex],status=$("#imageViewerUploadStatus"),action=$("#imageViewerUploadAction");if(!item||!viewer||!full)return;full.src=item.src;full.alt=item.alt||"Shared image";counter.textContent=(activeGalleryIndex+1)+" / "+activeGallery.length;previous.hidden=activeGallery.length<2;next.hidden=activeGallery.length<2;if(item.pendingTask){const task=item.pendingTask,progress=Math.round(task.progress||0),retry=task.status==="failed"||task.status==="cancelled",locked=task.status==="saving"||task.status==="sending"||task.status==="cancelling";status.hidden=false;status.textContent=task.status==="saving"?"Saving":task.status==="cancelling"?"Cancelling":retry?(task.status==="failed"?"Failed":"Cancelled"):task.status==="sent"?"Sent":progress+"%";const ring=$("#imageViewerUploadRing");if(ring)ring.setAttribute("stroke-dashoffset",String(113.1-(113.1*progress/100)));action.hidden=task.status==="sent";action.disabled=locked;action.dataset.uploadAction=retry?"retry":"cancel";action.dataset.uploadId=task.id;action.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}else{status.hidden=true;action.hidden=true}if(!viewer.open)viewer.showModal()}
 function moveGallery(direction){if(!activeGallery.length)return;activeGalleryIndex=(activeGalleryIndex+direction+activeGallery.length)%activeGallery.length;showGalleryImage()}
 $("#messages")?.addEventListener("scroll",()=>{const el=$("#messages");if(el&&el.scrollTop<=70)loadOlderMessages().catch(error=>logError("history-scroll",error,{conversationId:activeConversation}))},{passive:true})
 $("#messages")?.addEventListener("click",event=>{const trigger=event.target.closest("[data-gallery-key]");if(!trigger)return;const gallery=galleryImages.get(trigger.dataset.galleryKey);if(!gallery?.length)return;activeGallery=gallery;activeGalleryIndex=Math.min(Number(trigger.dataset.galleryIndex)||0,gallery.length-1);showGalleryImage()})
@@ -287,19 +286,27 @@ async function uploadImageTask(task){
     if(task.cancelled)return
     activeUpload=task;task.status="preparing";task.progress=0;renderMessages()
     try{
-        const attachment=await encryptImage(task.file)
-        if(task.cancelled)return
-        task.status="uploading";renderMessages()
-        window.UChatE2EE?.setUploadProgressListener?.((loaded,total)=>{
-            if(activeUpload!==task||task.cancelled)return
-            task.progress=total?loaded/total*100:0
-            updateUploadBubble(task)
-        })
-        const payload={body:task.body||"",conversationId:task.conversationId,attachment}
-        const result=await signalClient.send(task.recipientProtocolId,payload)
+        let attachment=task.attachment
+        if(!attachment){
+            const encrypted=await encryptImage(task.file)
+            if(task.cancelled)return
+            task.status="uploading";renderMessages()
+            window.UChatE2EE?.setUploadProgressListener?.((loaded,total)=>{
+                if(activeUpload!==task||task.cancelled)return
+                task.progress=total?loaded/total*100:0
+                updateUploadBubble(task)
+            })
+            const uploaded=await window.UChatE2EE.uploadEncryptedFile(task.conversationId,encrypted.bytes)
+            attachment={...encrypted.metadata,fileId:uploaded.fileId,sha256:uploaded.sha256}
+            task.attachment=attachment
+        }
         window.UChatE2EE?.setUploadProgressListener?.(null)
         if(task.cancelled)return
-        task.status="saving";task.progress=100;updateUploadBubble(task)
+        task.progress=100;task.status="sending";updateUploadBubble(task)
+        const payload={body:task.body||"",conversationId:task.conversationId,attachment}
+        const result=await signalClient.send(task.recipientProtocolId,payload)
+        if(task.cancelled)return
+        task.status="saving";updateUploadBubble(task)
         try{
             const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
             if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
