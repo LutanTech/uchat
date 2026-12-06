@@ -2,6 +2,8 @@ import {createSignalProtocolClient} from "@open-e2ee/signal-protocol-sdk"
 import {indexedDbStore} from "@open-e2ee/signal-protocol-sdk/local/store/web"
 
 const encoder=new TextEncoder()
+let uploadProgressListener=null
+export function setUploadProgressListener(listener){uploadProgressListener=typeof listener==="function"?listener:null}
 function openAppDatabase(){
     return new Promise((resolve,reject)=>{
         const request=indexedDB.open("uchat-e2ee-app",1)
@@ -161,7 +163,19 @@ class UChatRelay{
     async send(envelope){
         const body={...envelope,ciphertext:bytesToBase64(envelope.ciphertext)}
         void ("[UChat E2EE][KEY TRACE] Encrypted envelope sent",{targetUserId:body.targetUserId,targetDeviceId:body.targetDeviceId,senderUserId:body.senderUserId,senderDeviceId:body.senderDeviceId,recipientRegistrationId:body.recipientRegistrationId,messageType:body.messageType,ciphertextBytes:envelope.ciphertext?.byteLength??envelope.ciphertext?.length??null})
-        return this.request("/e2ee/envelopes",{method:"POST",body:JSON.stringify(body)})
+        return new Promise((resolve,reject)=>{
+            const xhr=new XMLHttpRequest()
+            xhr.open("POST","/api/e2ee/envelopes")
+            xhr.withCredentials=true
+            xhr.setRequestHeader("Content-Type","application/json")
+            xhr.upload.addEventListener("progress",event=>{if(event.lengthComputable)uploadProgressListener?.(event.loaded,event.total)})
+            xhr.addEventListener("load",()=>{const data=(()=>{try{return JSON.parse(xhr.responseText)}catch{return {}}})();if(xhr.status>=200&&xhr.status<300)resolve(data);else reject(new Error(data.error||"The encryption relay request failed."))})
+            xhr.addEventListener("error",()=>reject(new Error("The image upload failed. Check your connection and try again.")))
+            xhr.addEventListener("timeout",()=>reject(new Error("The image upload timed out.")))
+            xhr.addEventListener("abort",()=>reject(new Error("The image upload was cancelled.")))
+            xhr.timeout=180000
+            xhr.send(JSON.stringify(body))
+        })
     }
     async markDelivered(envelopeId){
         const subscription=[...this.subscriptions].find(item=>item.deviceId)
