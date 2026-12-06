@@ -22,7 +22,6 @@ const SESSION_DAYS=30
 const isProduction=process.env.NODE_ENV==="production"
 const authLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many attempts. Try again later."}})
 const adminLimit=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many admin login attempts. Try again later."}})
-const postLimit=rateLimit({windowMs:60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false})
 app.disable("x-powered-by")
 app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
 app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'","https://cdn.tailwindcss.com"],"style-src":["'self'","https://cdnjs.cloudflare.com","https://cdn.tailwindcss.com"],"font-src":["'self'","https://cdnjs.cloudflare.com"],"img-src":["'self'","data:","blob:"],"media-src":["'self'","blob:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
@@ -185,74 +184,6 @@ app.put("/api/profile/username",requireAuth,sameOrigin,async(req,res,next)=>{
         if(await get("SELECT id FROM users WHERE public_name=? COLLATE NOCASE AND id<>?",[publicName,req.user.user_id]))return res.status(409).json({error:"That public username is already taken."})
         await run("UPDATE users SET public_name=? WHERE id=?",[publicName,req.user.user_id])
         res.json({success:true,publicName})
-    }catch(error){next(error)}
-})
-
-app.get("/api/posts",requireAuth,async(req,res,next)=>{
-    try{
-        await run("DELETE FROM posts WHERE expires_at<=?",[Math.floor(Date.now()/1000)])
-        const posts=await all("SELECT p.id,p.body,p.created_at,p.expires_at,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.expires_at>? ORDER BY p.created_at DESC LIMIT 100",[Math.floor(Date.now()/1000)])
-        res.json({posts})
-    }catch(error){next(error)}
-})
-
-app.post("/api/posts",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
-    try{
-        const body=typeof req.body.body==="string"?req.body.body.trim():""
-        if(!body||body.length>1000)return res.status(400).json({error:"Posts must contain between 1 and 1000 characters."})
-        const now=Math.floor(Date.now()/1000)
-        const result=await run("INSERT INTO posts(user_id,body,created_at,expires_at) VALUES(?,?,?,?)",[req.user.user_id,body,now,now+86400])
-        const post=await get("SELECT id,body,created_at,expires_at,? AS public_name FROM posts WHERE id=?",[req.user.public_name,result.id])
-        io.emit("wall:post",post)
-        res.status(201).json({post})
-    }catch(error){next(error)}
-})
-
-app.get("/api/posts/:id/replies",requireAuth,async(req,res,next)=>{
-    try{
-        const post=await get("SELECT id FROM posts WHERE id=? AND expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
-        if(!post)return res.status(404).json({error:"Post not found."})
-        const replies=await all("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? ORDER BY r.created_at ASC LIMIT 100",[post.id])
-        res.json({replies})
-    }catch(error){next(error)}
-})
-app.post("/api/posts/:id/replies",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
-    try{
-        const post=await get("SELECT p.id,p.user_id,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
-        if(!post)return res.status(404).json({error:"Post not found."})
-        const body=typeof req.body.body==="string"?req.body.body.trim():""
-        if(!body||body.length>1000)return res.status(400).json({error:"Replies must contain between 1 and 1000 characters."})
-        const stamp=Math.floor(Date.now()/1000)
-        const result=await run("INSERT INTO post_replies(post_id,user_id,body,created_at) VALUES(?,?,?,?)",[post.id,req.user.user_id,body,stamp])
-        const reply=await get("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.id=?",[result.id])
-        if(post.user_id!==req.user.user_id){
-            const payload={postId:post.id,replyId:reply.id,from:reply.public_name,preview:body.slice(0,120)}
-            await run("INSERT INTO notifications(user_id,type,payload,created_at) VALUES(?,?,?,?)",[post.user_id,"post_reply",JSON.stringify(payload),stamp])
-            io.to("user:"+post.user_id).emit("notification:new",{id:result.id,type:"post_reply",payload,created_at:stamp})
-        }
-        io.emit("wall:reply",{postId:post.id,reply})
-        res.status(201).json({reply})
-    }catch(error){next(error)}
-})
-app.get("/api/notifications",requireAuth,async(req,res,next)=>{
-    try{
-        const notifications=await all("SELECT id,type,payload,created_at,read_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50",[req.user.user_id])
-        const unread=notifications.filter(item=>!item.read_at).length
-        res.json({notifications:notifications.map(item=>({...item,payload:JSON.parse(item.payload)})),unread})
-    }catch(error){next(error)}
-})
-app.post("/api/notifications/read",requireAuth,sameOrigin,async(req,res,next)=>{
-    try{
-        await run("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",[Math.floor(Date.now()/1000),req.user.user_id])
-        res.json({success:true})
-    }catch(error){next(error)}
-})
-app.delete("/api/posts/:id",requireAuth,sameOrigin,async(req,res,next)=>{
-    try{
-        const result=await run("DELETE FROM posts WHERE id=? AND user_id=?",[Number(req.params.id),req.user.user_id])
-        if(!result.changes)return res.status(404).json({error:"Post not found."})
-        io.emit("wall:delete",{id:Number(req.params.id)})
-        res.json({success:true})
     }catch(error){next(error)}
 })
 
