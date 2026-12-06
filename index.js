@@ -86,8 +86,8 @@ app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
 
 async function issueSession(userId,res){
     const token=crypto.randomBytes(32).toString("base64url")
-    const now=Math.floor(Date.now()/1000)
-    await run("INSERT INTO sessions(user_id,token_hash,created_at,expires_at) VALUES(?,?,?,?)",[userId,hashToken(token),now,now+SESSION_DAYS*86400])
+    const expires=Math.floor(Date.now()/1000)+SESSION_DAYS*86400
+    await run("INSERT INTO sessions(user_id,token_hash,expires_at) VALUES(?,?,?)",[userId,hashToken(token),expires])
     setSessionCookie(res,token)
 }
 
@@ -102,7 +102,6 @@ app.post("/api/login",authLimit,sameOrigin,async(req,res,next)=>{
         if(!valid)return res.status(401).json({error:"Invalid username or password."})
         await run("DELETE FROM sessions WHERE user_id=? AND expires_at<=?",[user.id,Math.floor(Date.now()/1000)])
         await issueSession(user.id,res)
-        await run("UPDATE users SET last_login_at=? WHERE id=?",[Math.floor(Date.now()/1000),user.id])
         res.json({success:true,user:{username:user.username,publicName:user.public_name,protocolId:user.protocol_id}})
     }catch(error){next(error)}
 })
