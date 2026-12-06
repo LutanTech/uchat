@@ -226,8 +226,7 @@ async function loadOlderMessages(initial=false){
     }catch(error){if(conversationId===activeConversation&&requestId===historyRequestId){logError("history-load",error,{conversationId});if(initial)el.innerHTML='<div class="empty">Could not load messages. Reopen this conversation to retry.</div>'}}
     finally{if(requestId===historyRequestId){historyLoading=false;const current=$("#messages .history-loader");if(current)current.hidden=true}}
 }
-async function receiveMessage(message){loadConversations().catch(()=>{});if(message.conversation_id!==activeConversation)return;const body=await decryptMessage(message);if(!messages.some(item=>item.id===message.id)){messages.push({...message,body});renderMessages()}if(!message.is_mine)api("/api/conversations/"+activeConversation+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"read"})}).catch(()=>{})}
-function ensureActivityUI(){
+async function receiveMessage(message){loadConversations().catch(()=>{});if(message.conversation_id!==activeConversation)return;const body=await decryptMessage(message);if(!messages.some(item=>item.id===message.id)){messages.push({...message,body});renderMessages()}}function ensureActivityUI(){
     let button=$("#notificationButton"),panel=$("#notificationPanel")
     if(!button){
         const actions=$(".top-actions")
