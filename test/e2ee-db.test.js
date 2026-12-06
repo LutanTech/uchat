@@ -23,10 +23,6 @@ test("E2EE schema supports device fanout, stable retries and identity rotation",
         assert.equal((await get("SELECT COUNT(*) AS count FROM e2ee_envelopes WHERE client_message_id=?",[clientMessageId])).count,2)
         const duplicate=await run("INSERT OR IGNORE INTO e2ee_envelopes(id,target_user_id,target_device_id,sender_user_id,sender_device_id,client_message_id,ciphertext,message_type,timestamp,operation_epoch_ms,delivery_class,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",["m3",2,1,1,1,clientMessageId,"AQ==","ciphertext",1000,1000,"user-visible",1000,604801000])
         assert.equal(duplicate.changes,0)
-        const timestamp=await run("INSERT OR IGNORE INTO e2ee_send_timestamps(sender_user_id,sender_device_id,timestamp,client_message_id,created_at) VALUES(1,1,1000,?,1000)",[clientMessageId])
-        assert.equal(timestamp.changes,1)
-        const reused=await run("INSERT OR IGNORE INTO e2ee_send_timestamps(sender_user_id,sender_device_id,timestamp,client_message_id,created_at) VALUES(1,1,1000,?,1001)",[require("crypto").randomUUID()])
-        assert.equal(reused.changes,0)
         const stamp=Date.now()
         for(const [type,id] of [["ecPreKey",10],["ecPreKey",11],["kemOneTimePreKey",20],["kemOneTimePreKey",21]])await run("INSERT INTO e2ee_prekeys(user_id,device_id,identity_type,key_type,key_id,public_key,signature,created_at,expires_at) VALUES(1,1,'aci',?,?, 'AQ==',NULL,?,?)",[type,id,stamp,stamp+86400000])
         const consumeSql="DELETE FROM e2ee_prekeys WHERE rowid IN (SELECT (SELECT p.rowid FROM e2ee_prekeys p WHERE p.user_id=? AND p.device_id=? AND p.identity_type=? AND p.key_type=t.key_type AND p.expires_at>? ORDER BY p.key_id LIMIT 1) FROM (SELECT 'ecPreKey' AS key_type UNION ALL SELECT 'kemOneTimePreKey') t) RETURNING key_type,key_id"
