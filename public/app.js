@@ -200,7 +200,7 @@ async function loadOlderMessages(initial=false){
         if(conversationId!==activeConversation)return
         const legacy=device?results[0]:[],local=device?results[1]:results[0]
         for(const item of [...legacy,...local.messages])if(!messages.some(message=>(message.id||message.messageId)===(item.id||item.messageId)))messages.push({...item,id:item.id||item.messageId})
-        if(local.messages.length)localCursor=local.nextCursor
+        if(local.nextCursor)localCursor=local.nextCursor
         historyHasMore=!!(legacyHasMore||local.hasMore)
         renderMessages()
         if(initial)el.scrollTop=el.scrollHeight
