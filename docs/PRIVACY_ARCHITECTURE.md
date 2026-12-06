@@ -39,6 +39,7 @@ The following changes are now in the application code:
 - Reencoded JPEG, PNG, and WebP images in the browser before encryption to strip common embedded image metadata. This is best effort and does not cover GIF, video, audio, or document metadata.
 - Removed public activity timestamps from the conversation list.
 - Removed the administrator account listing and deletion interface so it no longer exposes a directory of login names, public aliases, protocol IDs, and device counts.
+- Removed persistent account creation and last login timestamps, plus session creation timestamps. Session expiry remains necessary for authentication.
 
 The fresh schema no longer creates public post, reply, notification, read receipt, delivery receipt, or device last seen tables and columns. Existing SQLite files are not destructively rewritten. Stop the app and follow [PRIVACY_RESET.md](PRIVACY_RESET.md) to start with the new schema.
 
