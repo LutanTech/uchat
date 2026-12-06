@@ -26,6 +26,23 @@ The current application does not meet the operator blindness objective:
 
 E2EE protects message contents in transit and at rest when correctly implemented. It does not hide this metadata from the current server.
 
+## Implemented application hardening on this branch
+
+The following changes are now in the application code:
+
+- Removed the public wall, public replies, and their plaintext API routes.
+- Removed activity notification storage and API routes.
+- Removed read and delivery receipt endpoints and client display.
+- Kept unread message counts private to the receiving account. Opening a conversation clears its own unread count without notifying the sender.
+- Removed stored device last seen timestamps and the visible online dot.
+- Kept the typing indicator. It is an in memory Socket.IO event delivered only to the other participant in the joined conversation. It is not written to SQLite.
+- Reencoded JPEG, PNG, and WebP images in the browser before encryption to strip common embedded image metadata. This is best effort and does not cover GIF, video, audio, or document metadata.
+- Removed public activity timestamps from the conversation list.
+
+The fresh schema no longer creates public post, reply, notification, read receipt, delivery receipt, or device last seen tables and columns. Existing SQLite files are not destructively rewritten. Stop the app and follow [PRIVACY_RESET.md](PRIVACY_RESET.md) to start with the new schema.
+
+These changes reduce information disclosed to other users and reduce some server retained metadata. They do **not** provide operator blindness. The server still links login accounts to public aliases and protocol identities, stores conversation membership, and stores sender and recipient account and device IDs for queued E2EE envelopes. The ordinary origin also receives connection IP addresses and can correlate request timing. A database reset does not change these architectural facts.
+
 ## Target architecture
 
 ### 1. Separate identity from delivery
