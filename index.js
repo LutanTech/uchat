@@ -7,7 +7,7 @@ const {Server}=require("socket.io")
 const {rateLimit}=require("express-rate-limit")
 const helmet=require("helmet")
 const argon2=require("argon2")
-const {run,get,all,initializeDatabase,databaseFile}=require("./lib/database")
+const {run,get,all,initializeDatabase}=require("./lib/database")
 const {createMessagingRouter,attachMessagingSockets}=require("./lib/messaging")
 const {createE2EERelayRouter}=require("./lib/e2ee-relay")
 
@@ -16,12 +16,9 @@ const server=http.createServer(app)
 const io=new Server(server,{maxHttpBufferSize:40*1024*1024,perMessageDeflate:false})
 const PORT=Number(process.env.PORT)||3000
 const COOKIE_NAME="uchat_session"
-const ADMIN_COOKIE_NAME="uchat_admin_session"
-const adminSessions=new Map()
 const SESSION_DAYS=30
 const isProduction=process.env.NODE_ENV==="production"
 const authLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many attempts. Try again later."}})
-const adminLimit=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many admin login attempts. Try again later."}})
 app.disable("x-powered-by")
 app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
 app.use(helmet({contentSecurityPolicy:{directives:{"default-src":["'self'"],"script-src":["'self'","https://cdn.tailwindcss.com"],"style-src":["'self'","https://cdnjs.cloudflare.com","https://cdn.tailwindcss.com"],"font-src":["'self'","https://cdnjs.cloudflare.com"],"img-src":["'self'","data:","blob:"],"media-src":["'self'","blob:"],"connect-src":["'self'"],"object-src":["'none'"],"base-uri":["'self'"],"frame-ancestors":["'none'"]}}}))
@@ -44,14 +41,6 @@ function sameOrigin(req,res,next){
 function setSessionCookie(res,token){
     res.cookie(COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/",maxAge:SESSION_DAYS*86400000})
 }
-async function requireAdmin(req,res,next){
-    try{
-        const token=req.cookies?.[ADMIN_COOKIE_NAME],key=token?hashToken(token):null,expires=key?adminSessions.get(key):null
-        if(!expires||expires<=Date.now()){if(key)adminSessions.delete(key);return res.status(401).json({error:"Admin sign in required."})}
-        req.admin=true
-        next()
-    }catch(error){next(error)}
-}
 async function requireAuth(req,res,next){
     try{
         const token=req.cookies?.[COOKIE_NAME]
@@ -66,7 +55,7 @@ app.use((req,res,next)=>{
     const cookie=req.headers.cookie
     req.cookies={}
     if(cookie){
-        for(const name of [COOKIE_NAME,ADMIN_COOKIE_NAME]){
+        for(const name of [COOKIE_NAME]){
             const match=cookie.match(new RegExp("(?:^|;\\s*)"+name+"=([^;]+)"))
             if(match){try{req.cookies[name]=decodeURIComponent(match[1])}catch{}}
         }
@@ -75,56 +64,9 @@ app.use((req,res,next)=>{
 })
 app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
 app.get("/chat",(req,res)=>res.sendFile(path.join(__dirname,"public","chat.html")) )
-app.get("/admin",(req,res)=>res.sendFile(path.join(__dirname,"public","admin.html")) )
 app.use("/api",createMessagingRouter({requireAuth,io,sameOrigin}))
 app.use("/api",createE2EERelayRouter({requireAuth,io,sameOrigin}))
 app.get("/api/health",(req,res)=>res.json({status:"ok",service:"UChat"}))
-app.post("/api/admin/login",adminLimit,sameOrigin,async(req,res,next)=>{
-    try{
-        const configured=process.env.UCHAT_ADMIN_PASSWORD
-        if(typeof configured!=="string"||configured.length<24)return res.status(503).json({error:"Admin access is not configured. Set UCHAT_ADMIN_PASSWORD to a secret of at least 24 characters."})
-        const supplied=typeof req.body.password==="string"?req.body.password:""
-        const expected=crypto.createHash("sha256").update(configured).digest()
-        const actual=crypto.createHash("sha256").update(supplied).digest()
-        if(!crypto.timingSafeEqual(expected,actual))return res.status(401).json({error:"Invalid admin password."})
-        const token=crypto.randomBytes(32).toString("base64url")
-        adminSessions.set(hashToken(token),Date.now()+8*60*60*1000)
-        res.cookie(ADMIN_COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/",maxAge:8*60*60*1000})
-        res.json({success:true})
-    }catch(error){next(error)}
-})
-app.post("/api/admin/logout",sameOrigin,(req,res)=>{
-    const token=req.cookies?.[ADMIN_COOKIE_NAME]
-    if(token)adminSessions.delete(hashToken(token))
-    res.clearCookie(ADMIN_COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/"})
-    res.json({success:true})
-})
-app.get("/api/admin/session",requireAdmin,(req,res)=>res.json({authenticated:true}))
-app.get("/api/admin/users",requireAdmin,async(req,res,next)=>{
-    try{
-        const [users,count]=await Promise.all([
-            all("SELECT u.id,u.username,u.public_name,u.protocol_id,u.created_at,u.last_login_at,u.active,(SELECT COUNT(*) FROM e2ee_devices d WHERE d.user_id=u.id) AS device_count FROM users u ORDER BY u.created_at DESC"),
-            get("SELECT COUNT(*) AS total FROM users")
-        ])
-        res.set("Cache-Control","no-store")
-        res.json({users,total:Number(count?.total||0),database:path.basename(databaseFile)})
-    }catch(error){next(error)}
-})
-app.delete("/api/admin/users/:id",requireAdmin,sameOrigin,async(req,res,next)=>{
-    try{
-        const userId=Number(req.params.id)
-        if(!Number.isSafeInteger(userId)||userId<1)return res.status(400).json({error:"Invalid account ID."})
-        const user=await get("SELECT id,username,public_name FROM users WHERE id=?",[userId])
-        if(!user)return res.status(404).json({error:"Account not found."})
-        await run("DELETE FROM conversations WHERE id IN (SELECT conversation_id FROM conversation_members WHERE user_id=?)",[userId])
-        await run("DELETE FROM messages WHERE sender_id=?",[userId])
-        await run("DELETE FROM chat_messages WHERE sender_id=?",[userId])
-        await run("DELETE FROM users WHERE id=?",[userId])
-        io.in("user:"+userId).disconnectSockets(true)
-        res.json({success:true,deleted:{username:user.username,publicName:user.public_name}})
-    }catch(error){next(error)}
-})
-
 app.post("/api/register",authLimit,sameOrigin,async(req,res,next)=>{
     try{
         const username=String(req.body.username||"").trim()
