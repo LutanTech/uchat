@@ -16,8 +16,12 @@ const server=http.createServer(app)
 const io=new Server(server,{maxHttpBufferSize:40*1024*1024,perMessageDeflate:false})
 const PORT=Number(process.env.PORT)||3000
 const COOKIE_NAME="uchat_session"
+const ADMIN_COOKIE_NAME="uchat_admin_session"
+const adminSessions=new Map()
 const SESSION_DAYS=30
 const isProduction=process.env.NODE_ENV==="production"
+const adminLimit=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-8",legacyHeaders:false})
+const postLimit=rateLimit({windowMs:60*1000,limit:8,standardHeaders:"draft-8",legacyHeaders:false})
 const authLimit=rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:"draft-8",legacyHeaders:false,message:{error:"Too many attempts. Try again later."}})
 app.disable("x-powered-by")
 app.set("trust proxy",process.env.TRUST_PROXY==="1"?1:false)
@@ -41,6 +45,7 @@ function sameOrigin(req,res,next){
 function setSessionCookie(res,token){
     res.cookie(COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/",maxAge:SESSION_DAYS*86400000})
 }
+async function requireAdmin(req,res,next){const token=req.cookies?.[ADMIN_COOKIE_NAME],key=token?hashToken(token):null,expires=key?adminSessions.get(key):null;if(!expires||expires<=Date.now()){if(key)adminSessions.delete(key);return res.status(401).json({error:"Admin sign in required."})}req.admin=true;next()}
 async function requireAuth(req,res,next){
     try{
         const token=req.cookies?.[COOKIE_NAME]
@@ -55,7 +60,7 @@ app.use((req,res,next)=>{
     const cookie=req.headers.cookie
     req.cookies={}
     if(cookie){
-        for(const name of [COOKIE_NAME]){
+        for(const name of [COOKIE_NAME,ADMIN_COOKIE_NAME]){
             const match=cookie.match(new RegExp("(?:^|;\\s*)"+name+"=([^;]+)"))
             if(match){try{req.cookies[name]=decodeURIComponent(match[1])}catch{}}
         }
@@ -64,6 +69,7 @@ app.use((req,res,next)=>{
 })
 app.get("/",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")))
 app.get("/chat",(req,res)=>res.sendFile(path.join(__dirname,"public","chat.html")) )
+app.get("/admin",(req,res)=>res.sendFile(path.join(__dirname,"public","admin.html")) )
 app.use("/api",(req,res,next)=>{res.set("Cache-Control","no-store, private");res.set("Pragma","no-cache");next()})
 app.use("/api",createMessagingRouter({requireAuth,io,sameOrigin}))
 app.use("/api",createE2EERelayRouter({requireAuth,io,sameOrigin}))
@@ -126,6 +132,81 @@ app.put("/api/profile/username",requireAuth,sameOrigin,async(req,res,next)=>{
         if(await get("SELECT id FROM users WHERE public_name=? COLLATE NOCASE AND id<>?",[publicName,req.user.user_id]))return res.status(409).json({error:"That public username is already taken."})
         await run("UPDATE users SET public_name=? WHERE id=?",[publicName,req.user.user_id])
         res.json({success:true,publicName})
+    }catch(error){next(error)}
+})
+
+app.post("/api/admin/login",adminLimit,sameOrigin,async(req,res,next)=>{try{const configured=process.env.UCHAT_ADMIN_PASSWORD;if(typeof configured!=="string"||configured.length<24)return res.status(503).json({error:"Admin access is not configured. Set UCHAT_ADMIN_PASSWORD to a secret of at least 24 characters."});const supplied=typeof req.body.password==="string"?req.body.password:"",expected=crypto.createHash("sha256").update(configured).digest(),actual=crypto.createHash("sha256").update(supplied).digest();if(!crypto.timingSafeEqual(expected,actual))return res.status(401).json({error:"Invalid admin password."});const token=crypto.randomBytes(32).toString("base64url");adminSessions.set(hashToken(token),Date.now()+8*60*60*1000);res.cookie(ADMIN_COOKIE_NAME,token,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/",maxAge:8*60*60*1000});res.json({success:true})}catch(error){next(error)}})
+app.post("/api/admin/logout",sameOrigin,(req,res)=>{const token=req.cookies?.[ADMIN_COOKIE_NAME];if(token)adminSessions.delete(hashToken(token));res.clearCookie(ADMIN_COOKIE_NAME,{httpOnly:true,secure:isProduction,sameSite:"strict",path:"/"});res.json({success:true})})
+app.get("/api/admin/session",requireAdmin,(req,res)=>res.json({authenticated:true}))
+app.get("/api/admin/users",requireAdmin,async(req,res,next)=>{try{const users=await all("SELECT u.id,u.username,u.public_name,u.active,COALESCE(b.reason,'') AS ban_reason,(SELECT COUNT(*) FROM e2ee_devices d WHERE d.user_id=u.id) AS device_count FROM users u LEFT JOIN admin_bans b ON b.user_id=u.id ORDER BY u.id DESC");res.json({users,total:users.length})}catch(error){next(error)}})
+app.post("/api/admin/users/:id/ban",requireAdmin,sameOrigin,async(req,res,next)=>{try{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid account."});const user=await get("SELECT id,public_name FROM users WHERE id=?",[id]);if(!user)return res.status(404).json({error:"Account not found."});const reason=String(req.body.reason||"").trim().slice(0,300);await run("UPDATE users SET active=0 WHERE id=?",[id]);await run("INSERT INTO admin_bans(user_id,reason,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET reason=excluded.reason,created_at=excluded.created_at",[id,reason,Math.floor(Date.now()/1000)]);await run("DELETE FROM sessions WHERE user_id=?",[id]);await run("DELETE FROM e2ee_envelopes WHERE sender_user_id=? OR target_user_id=?",[id,id]);io.in("user:"+id).disconnectSockets(true);res.json({success:true,publicName:user.public_name,reason})}catch(error){next(error)}})
+app.post("/api/admin/users/:id/unban",requireAdmin,sameOrigin,async(req,res,next)=>{try{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid account."});const result=await run("UPDATE users SET active=1 WHERE id=?",[id]);if(!result.changes)return res.status(404).json({error:"Account not found."});await run("DELETE FROM admin_bans WHERE user_id=?",[id]);res.json({success:true})}catch(error){next(error)}})
+app.delete("/api/admin/users/:id",requireAdmin,sameOrigin,async(req,res,next)=>{try{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({error:"Invalid account."});const user=await get("SELECT id,username,public_name FROM users WHERE id=?",[id]);if(!user)return res.status(404).json({error:"Account not found."});await run("DELETE FROM conversations WHERE id IN (SELECT conversation_id FROM conversation_members WHERE user_id=?)",[id]);await run("DELETE FROM users WHERE id=?",[id]);io.in("user:"+id).disconnectSockets(true);res.json({success:true,deleted:{username:user.username,publicName:user.public_name}})}catch(error){next(error)}})
+app.get("/api/posts",requireAuth,async(req,res,next)=>{
+    try{
+        await run("DELETE FROM posts WHERE expires_at<=?",[Math.floor(Date.now()/1000)])
+        const posts=await all("SELECT p.id,p.body,p.created_at,p.expires_at,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.expires_at>? AND u.active=1 AND u.active=1 ORDER BY p.created_at DESC LIMIT 100",[Math.floor(Date.now()/1000)])
+        res.json({posts})
+    }catch(error){next(error)}
+})
+
+app.post("/api/posts",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
+    try{
+        const body=typeof req.body.body==="string"?req.body.body.trim():""
+        if(!body||body.length>1000)return res.status(400).json({error:"Posts must contain between 1 and 1000 characters."})
+        const now=Math.floor(Date.now()/1000)
+        const result=await run("INSERT INTO posts(user_id,body,created_at,expires_at) VALUES(?,?,?,?)",[req.user.user_id,body,now,now+86400])
+        const post=await get("SELECT id,body,created_at,expires_at,? AS public_name FROM posts WHERE id=?",[req.user.public_name,result.id])
+        for(const member of await all("SELECT id FROM users WHERE active=1"))io.to("user:"+member.id).emit("wall:post",post)
+        res.status(201).json({post})
+    }catch(error){next(error)}
+})
+
+app.get("/api/posts/:id/replies",requireAuth,async(req,res,next)=>{
+    try{
+        const post=await get("SELECT id FROM posts WHERE id=? AND expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
+        if(!post)return res.status(404).json({error:"Post not found."})
+        const replies=await all("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.post_id=? ORDER BY r.created_at ASC,r.id ASC LIMIT 100",[post.id])
+        res.json({replies})
+    }catch(error){next(error)}
+})
+app.post("/api/posts/:id/replies",requireAuth,postLimit,sameOrigin,async(req,res,next)=>{
+    try{
+        const post=await get("SELECT p.id,p.user_id,u.public_name FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id=? AND p.expires_at>?",[Number(req.params.id),Math.floor(Date.now()/1000)])
+        if(!post)return res.status(404).json({error:"Post not found."})
+        const body=typeof req.body.body==="string"?req.body.body.trim():""
+        if(!body||body.length>1000)return res.status(400).json({error:"Replies must contain between 1 and 1000 characters."})
+        const stamp=Math.floor(Date.now()/1000)
+        const result=await run("INSERT INTO post_replies(post_id,user_id,body,created_at) VALUES(?,?,?,?)",[post.id,req.user.user_id,body,stamp])
+        const reply=await get("SELECT r.id,r.body,r.created_at,u.public_name FROM post_replies r JOIN users u ON u.id=r.user_id WHERE r.id=?",[result.id])
+        if(post.user_id!==req.user.user_id){
+            const payload={postId:post.id,replyId:reply.id,from:reply.public_name,preview:body.slice(0,120)}
+            await run("INSERT INTO notifications(user_id,type,payload,created_at) VALUES(?,?,?,?)",[post.user_id,"post_reply",JSON.stringify(payload),stamp])
+            io.to("user:"+post.user_id).emit("notification:new",{id:result.id,type:"post_reply",payload,created_at:stamp})
+        }
+        for(const member of await all("SELECT id FROM users WHERE active=1"))io.to("user:"+member.id).emit("wall:reply",{postId:post.id,reply})
+        res.status(201).json({reply})
+    }catch(error){next(error)}
+})
+app.get("/api/notifications",requireAuth,async(req,res,next)=>{
+    try{
+        const notifications=await all("SELECT id,type,payload,created_at,read_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 50",[req.user.user_id])
+        const unread=notifications.filter(item=>!item.read_at).length
+        res.json({notifications:notifications.map(item=>({...item,payload:JSON.parse(item.payload)})),unread})
+    }catch(error){next(error)}
+})
+app.post("/api/notifications/read",requireAuth,sameOrigin,async(req,res,next)=>{
+    try{
+        await run("UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL",[Math.floor(Date.now()/1000),req.user.user_id])
+        res.json({success:true})
+    }catch(error){next(error)}
+})
+app.delete("/api/posts/:id",requireAuth,sameOrigin,async(req,res,next)=>{
+    try{
+        const result=await run("DELETE FROM posts WHERE id=? AND user_id=?",[Number(req.params.id),req.user.user_id])
+        if(!result.changes)return res.status(404).json({error:"Post not found."})
+        io.emit("wall:delete",{id:Number(req.params.id)})
+        res.json({success:true})
     }catch(error){next(error)}
 })
 
