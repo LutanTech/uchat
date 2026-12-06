@@ -6,7 +6,7 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalRelay=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
-let selectedFiles=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0,incomingRenderTimer=null,decryptedImageUrls=new Map(),cropQueue=[],cropActive=null,cropDrag=null,cropObjectUrl=null
+let selectedFiles=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0,incomingRenderTimer=null,cropQueue=[],cropActive=null,cropDrag=null,cropObjectUrl=null
 const galleryImages=new Map()
 const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif","image/avif","image/bmp"])
 const videoTypes=new Set(["video/mp4","video/webm","video/ogg"])
