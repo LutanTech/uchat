@@ -6,7 +6,7 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
-let selectedImage=null,selectedImageUrl=null,activeGallery=[],activeGalleryIndex=0
+let selectedImages=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0
 const galleryImages=new Map()
 const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif"])
 function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)}
@@ -121,6 +121,18 @@ async function getConversationKey(conversationId,recipient){
 }
 async function encryptMessage(text){const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},activeAesKey,encoder.encode(text));return {ciphertext:b64(encrypted),nonce:b64(iv),protocolVersion:"uchat-aesgcm-v1"}}
 async function decryptMessage(message){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(message.nonce)},activeAesKey,unb64(message.ciphertext));return decoder.decode(clear)}catch{return "[Unable to decrypt this message]"}}
+function renderUploadBubble(task){
+    const progress=Math.max(0,Math.min(100,Math.round(task.progress||0))),retry=task.status==="cancelled"||task.status==="failed"
+    return '<article class="message pending-image mine" data-upload-id="'+task.id+'"><div class="pending-image-frame"><img src="'+escapeHTML(task.previewUrl)+'" alt="'+escapeHTML(task.file.name)+'"><div class="upload-overlay"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="upload-ring-track" cx="22" cy="22" r="18"></circle><circle class="upload-ring-value" cx="22" cy="22" r="18" stroke-dasharray="113.1" stroke-dashoffset="'+(113.1-(113.1*progress/100))+'"></circle></svg><button type="button" data-upload-action="'+(retry?"retry":"cancel")+'" data-upload-id="'+task.id+'" aria-label="'+(retry?"Retry upload":"Cancel upload")+'"><i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i></button><span class="upload-percent">'+(retry?(task.status==="failed"?"Failed":"Cancelled"):progress+"%")+'</span></div></div><small class="pending-image-name">'+escapeHTML(task.file.name)+'</small></article>'
+}
+function updateUploadBubble(task){
+    const bubble=$("#messages [data-upload-id='"+CSS.escape(task.id)+"']")
+    if(!bubble)return
+    const progress=Math.max(0,Math.min(100,Math.round(task.progress||0))),ring=bubble.querySelector(".upload-ring-value"),label=bubble.querySelector(".upload-percent"),button=bubble.querySelector("[data-upload-action]")
+    if(ring)ring.setAttribute("stroke-dashoffset",String(113.1-(113.1*progress/100)))
+    if(label)label.textContent=task.status==="failed"?"Failed":task.status==="cancelled"?"Cancelled":progress+"%"
+    if(button){const retry=task.status==="failed"||task.status==="cancelled";button.dataset.uploadAction=retry?"retry":"cancel";button.setAttribute("aria-label",retry?"Retry upload":"Cancel upload");button.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}
+}
 function renderMessages(){
     const el=$("#messages")
     messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0))
@@ -150,7 +162,7 @@ function renderMessages(){
         if(message.attachment)decryptJobs.push(decryptImage(message.attachment).then(src=>{galleryImages.set("single-"+id,[{src,alt:message.attachment.name||"Shared image"}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:id})}))
         i++
     }
-    el.innerHTML=html.join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
+    el.innerHTML=html.join("")+pendingUploads.map(renderUploadBubble).join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
     Promise.allSettled(decryptJobs)
     el.scrollTop=el.scrollHeight
 }
@@ -214,50 +226,117 @@ function moveGallery(direction){if(!activeGallery.length)return;activeGalleryInd
 $("#messages")?.addEventListener("click",event=>{const trigger=event.target.closest("[data-gallery-key]");if(!trigger)return;const gallery=galleryImages.get(trigger.dataset.galleryKey);if(!gallery?.length)return;activeGallery=gallery;activeGalleryIndex=Math.min(Number(trigger.dataset.galleryIndex)||0,gallery.length-1);showGalleryImage()})
 $("#imageViewer")?.addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("[data-close-image-viewer]"))event.currentTarget.close();else if(event.target.closest("#imageViewerPrevious"))moveGallery(-1);else if(event.target.closest("#imageViewerNext"))moveGallery(1)})
 $("#imageViewer")?.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();moveGallery(-1)}else if(event.key==="ArrowRight"){event.preventDefault();moveGallery(1)}})
+function renderSelectedImages(){
+    const list=$("#imagePreviewList")
+    if(!list)return
+    list.innerHTML=selectedImages.map((item,index)=>'<div class="image-preview-item"><img src="'+escapeHTML(item.url)+'" alt=""><div><strong>'+escapeHTML(item.file.name)+'</strong><span>'+Math.ceil(item.file.size/1024)+' KB</span></div><button type="button" data-remove-selected-image="'+index+'" aria-label="Remove image"><i class="fas fa-times"></i></button></div>').join("")
+    $("#imagePreview").hidden=!selectedImages.length
+}
 $("#attachImage")?.addEventListener("click",()=>$("#imageInput").click())
-$("#imageInput")?.addEventListener("change",()=>{const file=$("#imageInput").files?.[0];if(!file)return;if(!imageTypes.has(file.type)||file.size>20*1024*1024){toast("Choose a JPG, PNG, WEBP or GIF image up to 20 MB.");$("#imageInput").value="";return}selectedImage=file;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=URL.createObjectURL(file);$("#imagePreviewThumb").src=selectedImageUrl;$("#imagePreviewName").textContent=file.name;$("#imagePreview").hidden=false})
-$("#removeSelectedImage")?.addEventListener("click",()=>{selectedImage=null;$("#imageInput").value="";$("#imagePreview").hidden=true;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=null})
+$("#imageInput")?.addEventListener("change",()=>{
+    for(const file of [...($("#imageInput").files||[])]){
+        if(!imageTypes.has(file.type)||file.size>20*1024*1024){toast(file.name+" is not supported or exceeds 20 MB.");continue}
+        selectedImages.push({file,url:URL.createObjectURL(file)})
+    }
+    $("#imageInput").value=""
+    renderSelectedImages()
+})
+$("#imagePreview")?.addEventListener("click",event=>{
+    const remove=event.target.closest("[data-remove-selected-image]")
+    if(!remove)return
+    const index=Number(remove.dataset.removeSelectedImage),item=selectedImages[index]
+    if(item)URL.revokeObjectURL(item.url)
+    selectedImages.splice(index,1)
+    renderSelectedImages()
+})
+function cancelPendingUpload(id){
+    const task=pendingUploads.find(item=>item.id===id)
+    if(!task||task.status==="sent")return
+    task.cancelled=true
+    task.status="cancelled"
+    if(activeUpload===task)window.UChatE2EE?.cancelCurrentUpload?.()
+    updateUploadBubble(task)
+}
+async function uploadImageTask(task){
+    if(task.cancelled)return
+    activeUpload=task;task.status="preparing";task.progress=0;renderMessages()
+    try{
+        const attachment=await encryptImage(task.file)
+        if(task.cancelled)return
+        task.status="uploading";renderMessages()
+        window.UChatE2EE?.setUploadProgressListener?.((loaded,total)=>{
+            if(activeUpload!==task||task.cancelled)return
+            task.progress=total?loaded/total*100:0
+            updateUploadBubble(task)
+        })
+        const payload={body:task.body||"",conversationId:task.conversationId,attachment}
+        const result=await signalClient.send(task.recipientProtocolId,payload)
+        window.UChatE2EE?.setUploadProgressListener?.(null)
+        if(task.cancelled)return
+        try{
+            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
+            if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
+        }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("Image sent, but local history could not be saved.")}
+        pendingUploads=pendingUploads.filter(item=>item!==task)
+        URL.revokeObjectURL(task.previewUrl)
+        renderMessages()
+        loadConversations().catch(()=>{})
+    }catch(error){
+        window.UChatE2EE?.setUploadProgressListener?.(null)
+        task.status=task.cancelled||/cancel/i.test(error.message)?"cancelled":"failed"
+        task.error=error.message
+        logError("image-upload",error,{file:task.file.name,conversationId:task.conversationId})
+        updateUploadBubble(task)
+    }finally{if(activeUpload===task)activeUpload=null}
+}
+async function runUploadQueue(){
+    if(uploadQueueRunning)return
+    uploadQueueRunning=true
+    while(uploadQueue.length){
+        const task=uploadQueue.shift()
+        if(task.cancelled)continue
+        await uploadImageTask(task)
+    }
+    uploadQueueRunning=false
+}
+function queueImageUploads(files,body){
+    const batch=files.map((item,index)=>({id:crypto.randomUUID(),file:item.file,previewUrl:item.url,body:index===0?body:"",conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId,status:"queued",progress:0,cancelled:false}))
+    pendingUploads.push(...batch)
+    uploadQueue.push(...batch)
+    selectedImages=[]
+    renderSelectedImages()
+    renderMessages()
+    runUploadQueue()
+}
 $("#messageInput")?.addEventListener("input",startTyping)
 $("#messageInput")?.addEventListener("blur",stopTyping)
 $("#messageForm")?.addEventListener("submit",async event=>{
     event.preventDefault()
     stopTyping()
-    const input=$("#messageInput"),body=input.value.trim(),file=selectedImage,button=$("#messageForm button[type=submit]")
-    const state={bodyLength:body.length,conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId,hasSignalClient:!!signalClient,socketConnected:!!socket?.connected,userProtocolId:currentUser?.protocolId,inputDisabled:input.disabled,buttonDisabled:button.disabled}
-    void ("[UChat][SEND] Submit requested",state)
-    const missing=[]
-    if(!body&&!file)missing.push("write a message or attach an image")
-    if(!activeConversation)missing.push("no active conversation")
-    if(!activeRecipientProtocolId)missing.push("recipient protocol identity is missing")
-    if(!signalClient)missing.push("Signal Protocol client is not initialized")
-    if(missing.length){const error=new Error("Secure messaging is not ready: "+missing.join("; "));logError("send-precondition",error,state);toast(error.message);return}
+    const input=$("#messageInput"),body=input.value.trim(),button=$("#messageForm button[type=submit]"),files=[...selectedImages]
+    if(!body&&!files.length){toast("Write a message or attach an image.");return}
+    if(!activeConversation||!activeRecipientProtocolId||!signalClient){toast("Secure messaging is not ready.");return}
+    if(files.length){queueImageUploads(files,body);input.value="";return}
     button.disabled=true
+    const payload={body,conversationId:activeConversation}
     try{
-        void ("[UChat][SEND] Encrypting and submitting message",{conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId})
-        const attachment=file?await encryptImage(file):null
-        const progress=$("#uploadProgress"),progressBar=$("#uploadProgressBar"),progressText=$("#uploadProgressText")
-        if(file){progress.hidden=false;progressBar.value=0;progressText.textContent="Preparing encrypted image…"}
-        window.UChatE2EE?.setUploadProgressListener?.((loaded,total)=>{const percent=Math.round(loaded/total*100);progressBar.value=percent;progressText.textContent="Uploading image… "+percent+"%"})
-        const payload={body,conversationId:activeConversation,...(attachment?{attachment}:{})}
         const result=await signalClient.send(activeRecipientProtocolId,payload)
-        window.UChatE2EE?.setUploadProgressListener?.(null)
-        if(progress)progress.hidden=true
-        void ("[UChat][SEND] Relay accepted message",result)
         input.value=""
-        selectedImage=null
-        if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl)
-        selectedImageUrl=null
-        $("#imageInput").value=""
-        $("#imagePreview").hidden=true
-        try{
-            const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
-            if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
-            renderMessages()
-            await refreshSafetyNumber()
-            await loadConversations()
-        }catch(error){logError("send-local-save",error,{result,conversationId:activeConversation});toast("Message sent, but local history could not be saved: "+error.message)}
-    }catch(error){window.UChatE2EE?.setUploadProgressListener?.(null);const progress=$("#uploadProgress");if(progress)progress.hidden=true;logError("send-failed",error,state);toast("Message not sent: "+error.message)}
+        const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
+        if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
+        renderMessages()
+        await refreshSafetyNumber()
+        await loadConversations()
+    }catch(error){logError("send-failed",error,{conversationId:activeConversation});toast("Message not sent: "+error.message)}
     finally{button.disabled=false}
+})
+$("#messages")?.addEventListener("click",event=>{
+    const button=event.target.closest("[data-upload-action]")
+    if(!button)return
+    const task=pendingUploads.find(item=>item.id===button.dataset.uploadId)
+    if(!task)return
+    if(button.dataset.uploadAction==="cancel")cancelPendingUpload(task.id)
+    else{task.cancelled=false;task.status="queued";task.progress=0;task.error=null;uploadQueue.push(task);updateUploadBubble(task);runUploadQueue()}
 })
 async function init(){ensureActivityUI();setUser(null);try{const data=await api("/api/me");setUser(data.user);try{await setupDevice()}catch(error){console.error("[UChat] Legacy key unavailable:",error.message)}connectSocket();if(document.body.classList.contains("chat-page"))await setupSignal();await loadNotifications();await loadPosts();const params=new URLSearchParams(location.search);if(params.has("reply")){const found=await api("/api/users/search?q="+encodeURIComponent(params.get("reply")));if(found.users?.length){const target=found.users[0];const opened=await api("/api/conversations",{method:"POST",body:JSON.stringify({publicName:target.publicName})});await openConversation(opened.conversation.id,target.publicName,target.protocolId);const wall=await api("/api/posts");const post=wall.posts.find(item=>String(item.id)===String(params.get("post")));$("#messageInput").value=post?"Replying to your post: "+post.body+"\n\n": "Replying to your post #"+(params.get("post")||"")+". ";$("#messageInput").focus()}history.replaceState({},"",location.pathname)}}catch(error){if(error.status!==401)logError("init",error,{authenticated:!!currentUser,protocolId:currentUser?.protocolId});setUser(null);if(error.status===401&&document.body.classList.contains("chat-page")){location.replace("/?login=1");return}}await loadPosts()}
 init()
