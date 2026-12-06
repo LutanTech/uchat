@@ -33,3 +33,5 @@
  .admin-table{min-width:700px}
  .admin-table th,.admin-table td{padding:11px 12px}
 }
+
+.account-unblock{padding:7px 10px;border:1px solid rgba(52,211,153,.35);background:rgba(16,185,129,.1);color:#a7f3d0;border-radius:8px;font:inherit;font-size:10px;cursor:pointer;min-height:34px}.account-unblock:hover{background:rgba(16,185,129,.2)}.account-unblock:disabled{opacity:.5;cursor:wait}
