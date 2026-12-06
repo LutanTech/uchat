@@ -13,7 +13,7 @@ test("E2EE schema supports device fanout, stable retries and identity rotation",
         await initializeDatabase()
         const ids=[1,2,3].map(()=>require("crypto").randomUUID())
         for(let i=0;i<3;i++)await run("INSERT INTO users(username,password,public_name,protocol_id) VALUES(?,?,?,?)",["test"+i,"hash","user_"+i,ids[i]])
-        await run("INSERT INTO e2ee_devices(user_id,device_id,registration_id,created_at,last_seen_at,enabled,registered) VALUES(1,1,101,1,1,1,1),(2,1,201,1,1,1,1),(2,2,202,1,1,1,1)")
+        await run("INSERT INTO e2ee_devices(user_id,device_id,registration_id,created_at,enabled,registered) VALUES(1,1,101,1,1,1),(2,1,201,1,1,1),(2,2,202,1,1,1)")
         const clientMessageId=require("crypto").randomUUID()
         const values=[
             ["m1",2,1,1,1,clientMessageId,"AQ==","ciphertext",1000,1000,"user-visible",null,null,null,1000,604801000],
