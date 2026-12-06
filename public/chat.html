@@ -131,12 +131,14 @@
           </div>
 
           <form id="messageForm" class="message-form">
+            <div id="imagePreview" class="image-preview" hidden><img id="imagePreviewThumb" alt="Selected image"><div><strong id="imagePreviewName"></strong><span>Encrypted before sending</span></div><button id="removeSelectedImage" type="button" aria-label="Remove image"><i class="fas fa-times"></i></button></div>
             <div class="composer-box">
-              <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Type a message…" required></textarea>
-              <button class="send-btn" type="submit" aria-label="Send message">
-                <i class="fas fa-paper-plane"></i>
-              </button>
+              <input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+              <button id="attachImage" class="attach-btn" type="button" aria-label="Attach image" title="Attach image"><i class="fas fa-paperclip"></i></button>
+              <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Type a message…"></textarea>
+              <button class="send-btn" type="submit" aria-label="Send message"><i class="fas fa-paper-plane"></i></button>
             </div>
+            <p class="composer-hint">Images up to 1 MB. End to end encrypted.</p>
           </form>
         </div>
       </section>
