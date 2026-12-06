@@ -275,8 +275,10 @@ function renderSelectedFiles(){
     list.innerHTML=selectedFiles.map((item,index)=>'<div class="image-preview-item">'+(item.url?'<img src="'+escapeHTML(item.url)+'" alt="">':'<span class="message-file-icon"><i class="fas '+fileIcon(fileMime(item.file))+'"></i></span>')+'<div><strong>'+escapeHTML(item.file.name)+'</strong><span>'+Math.ceil(item.file.size/1024)+' KB</span></div><button type="button" data-remove-selected-image="'+index+'" aria-label="Remove file"><i class="fas fa-times"></i></button></div>').join("")
     $("#imagePreview").hidden=!selectedFiles.length
 }
-$("#attachImage")?.addEventListener("click",()=>$("#imageInput").click())
-$("#imageInput")?.addEventListener("change",()=>{
+const attachmentMenu=$("#attachmentMenu"),attachmentButton=$("#attachImage"),attachmentInput=$("#imageInput");
+attachmentButton?.addEventListener("click",()=>{if(!attachmentMenu)return;attachmentMenu.hidden=!attachmentMenu.hidden;attachmentButton.setAttribute("aria-expanded",String(!attachmentMenu.hidden))});
+document.addEventListener("click",event=>{if(!event.target.closest(".attachment-picker")){if(attachmentMenu)attachmentMenu.hidden=true;attachmentButton?.setAttribute("aria-expanded","false")}const choice=event.target.closest("[data-attach-kind]");if(!choice)return;const accepts={pictures:"image/*",documents:".pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.xml",audio:"audio/*",videos:"video/*",files:"*/*"};if(attachmentInput){attachmentInput.accept=accepts[choice.dataset.attachKind]||"*/*";attachmentInput.click()}if(attachmentMenu)attachmentMenu.hidden=true;attachmentButton?.setAttribute("aria-expanded","false")});
+attachmentInput?.addEventListener("change",()=>{
     for(const file of [...($("#imageInput").files||[])]){
         if(file.size>20*1024*1024){toast(file.name+" exceeds 20 MB.");continue}
         selectedFiles.push({file,url:isImageAttachment({type:fileMime(file)})?URL.createObjectURL(file):null})
