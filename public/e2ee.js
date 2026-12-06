@@ -249966,12 +249966,16 @@ var UChatE2EE = (() => {
   }
   function openAppDatabase() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open("uchat-e2ee-app", 1);
+      const request = indexedDB.open("uchat-e2ee-app", 2);
       request.onupgradeneeded = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains("messages")) {
           const store = db.createObjectStore("messages", { keyPath: "messageId" });
           store.createIndex("conversationId", "conversationId");
+          store.createIndex("conversationReceivedAt", ["conversationId", "receivedAt"]);
+        } else {
+          const store = request.transaction.objectStore("messages");
+          if (!store.indexNames.contains("conversationReceivedAt")) store.createIndex("conversationReceivedAt", ["conversationId", "receivedAt"]);
         }
         if (!db.objectStoreNames.contains("keys")) db.createObjectStore("keys");
       };
@@ -250014,11 +250018,24 @@ var UChatE2EE = (() => {
     await idbRequest(tx.objectStore("messages").put(record));
     return normalized;
   }
-  async function loadAppMessages(conversationId) {
-    const db = await openAppDatabase(), key2 = await appEncryptionKey(db), tx = db.transaction("messages", "readonly");
-    const records = await idbRequest(tx.objectStore("messages").index("conversationId").getAll(conversationId));
-    const messages = [];
-    for (const record of records) {
+  async function loadAppMessages(conversationId, before = null, limit2 = 30) {
+    const db = await openAppDatabase(), key2 = await appEncryptionKey(db), tx = db.transaction("messages", "readonly"), index = tx.objectStore("messages").index("conversationReceivedAt"), upper = before ? [conversationId, before.receivedAt] : [conversationId, Number.MAX_SAFE_INTEGER], range = IDBKeyRange.bound([conversationId, 0], upper, false, false), records = [];
+    await new Promise((resolve, reject) => {
+      const request = index.openCursor(range, "prev");
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor || records.length >= limit2 + 1) {
+          resolve();
+          return;
+        }
+        const record = cursor.value;
+        if (!before || record.receivedAt < before.receivedAt || record.receivedAt === before.receivedAt && record.messageId < before.messageId) records.push(record);
+        cursor.continue();
+      };
+      request.onerror = () => reject(request.error);
+    });
+    const hasMore = records.length > limit2, page = records.slice(0, limit2), messages = [];
+    for (const record of page) {
       try {
         const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: new Uint8Array(base64ToBuffer(record.iv)) }, key2, base64ToBuffer(record.ciphertext));
         messages.push(JSON.parse(new TextDecoder().decode(clear)));
@@ -250026,7 +250043,9 @@ var UChatE2EE = (() => {
         console.error("[UChat E2EE] A local message could not be opened:", error);
       }
     }
-    return messages.sort((a, b) => a.receivedAt - b.receivedAt);
+    messages.sort((a, b) => a.receivedAt - b.receivedAt);
+    const oldest = page[page.length - 1];
+    return { messages, hasMore, nextCursor: oldest ? { receivedAt: oldest.receivedAt, messageId: oldest.messageId } : before };
   }
   var bytesToBase642 = (value) => {
     if (typeof value === "string") return value;
@@ -250125,6 +250144,46 @@ var UChatE2EE = (() => {
     async getActiveDevices(userId) {
       const devices = await this.getDevices(userId);
       return devices.map((device) => ({ userId, deviceId: device.deviceId, registrationId: device.registrationId || 0 }));
+    }
+    async uploadEncryptedFile(conversationId, bytes) {
+      if (!(bytes instanceof Uint8Array) || !bytes.length) throw new Error("Encrypted image data is empty.");
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        activeUploadXhrs.add(xhr);
+        const cleanup = () => activeUploadXhrs.delete(xhr);
+        xhr.open("POST", "/api/e2ee/files?conversationId=" + encodeURIComponent(conversationId));
+        xhr.withCredentials = true;
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.upload.addEventListener("progress", (event) => {
+          if (event.lengthComputable) uploadProgressListener?.(event.loaded, event.total);
+        });
+        xhr.addEventListener("load", () => {
+          cleanup();
+          const data = (() => {
+            try {
+              return JSON.parse(xhr.responseText);
+            } catch {
+              return {};
+            }
+          })();
+          if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+          else reject(new Error(data.error || "The encrypted image upload failed."));
+        });
+        xhr.addEventListener("error", () => {
+          cleanup();
+          reject(new Error("The encrypted image upload failed. Check your connection and try again."));
+        });
+        xhr.addEventListener("timeout", () => {
+          cleanup();
+          reject(new Error("The encrypted image upload timed out."));
+        });
+        xhr.addEventListener("abort", () => {
+          cleanup();
+          reject(new Error("The image upload was cancelled."));
+        });
+        xhr.timeout = 18e4;
+        xhr.send(bytes);
+      });
     }
     async send(envelope) {
       const body = { ...envelope, ciphertext: bytesToBase642(envelope.ciphertext) };
