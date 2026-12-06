@@ -196912,7 +196912,8 @@ var UChatE2EE = (() => {
   __export(e2ee_client_exports, {
     createUChatE2EE: () => createUChatE2EE,
     loadAppMessages: () => loadAppMessages,
-    saveAppMessage: () => saveAppMessage
+    saveAppMessage: () => saveAppMessage,
+    setUploadProgressListener: () => setUploadProgressListener
   });
 
   // node_modules/@open-e2ee/signal-protocol-sdk/dist/internal/manager/retained-identity.js
@@ -249954,6 +249955,10 @@ var UChatE2EE = (() => {
 
   // src/e2ee-client.js
   var encoder = new TextEncoder();
+  var uploadProgressListener = null;
+  function setUploadProgressListener(listener) {
+    uploadProgressListener = typeof listener === "function" ? listener : null;
+  }
   function openAppDatabase() {
     return new Promise((resolve, reject) => {
       const request = indexedDB.open("uchat-e2ee-app", 1);
@@ -250119,7 +250124,31 @@ var UChatE2EE = (() => {
     async send(envelope) {
       const body = { ...envelope, ciphertext: bytesToBase642(envelope.ciphertext) };
       void ("[UChat E2EE][KEY TRACE] Encrypted envelope sent", { targetUserId: body.targetUserId, targetDeviceId: body.targetDeviceId, senderUserId: body.senderUserId, senderDeviceId: body.senderDeviceId, recipientRegistrationId: body.recipientRegistrationId, messageType: body.messageType, ciphertextBytes: envelope.ciphertext?.byteLength ?? envelope.ciphertext?.length ?? null });
-      return this.request("/e2ee/envelopes", { method: "POST", body: JSON.stringify(body) });
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/e2ee/envelopes");
+        xhr.withCredentials = true;
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.upload.addEventListener("progress", (event) => {
+          if (event.lengthComputable) uploadProgressListener?.(event.loaded, event.total);
+        });
+        xhr.addEventListener("load", () => {
+          const data = (() => {
+            try {
+              return JSON.parse(xhr.responseText);
+            } catch {
+              return {};
+            }
+          })();
+          if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+          else reject(new Error(data.error || "The encryption relay request failed."));
+        });
+        xhr.addEventListener("error", () => reject(new Error("The image upload failed. Check your connection and try again.")));
+        xhr.addEventListener("timeout", () => reject(new Error("The image upload timed out.")));
+        xhr.addEventListener("abort", () => reject(new Error("The image upload was cancelled.")));
+        xhr.timeout = 18e4;
+        xhr.send(JSON.stringify(body));
+      });
     }
     async markDelivered(envelopeId) {
       const subscription = [...this.subscriptions].find((item) => item.deviceId);
