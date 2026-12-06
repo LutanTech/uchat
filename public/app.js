@@ -6,11 +6,22 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalRelay=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
-let selectedImages=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0
+let selectedFiles=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0
 const galleryImages=new Map()
-const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif"])
-async function encryptImage(file){if(!imageTypes.has(file.type))throw new Error("Choose a JPG, PNG, WEBP or GIF image.");if(file.size>20*1024*1024)throw new Error("Images must be 20 MB or smaller.");const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),clear=await file.arrayBuffer(),encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,clear),rawKey=await crypto.subtle.exportKey("raw",key);return {metadata:{name:file.name.slice(0,120),type:file.type,size:file.size,iv:b64(iv),key:b64(rawKey)},bytes:new Uint8Array(encrypted)}}
-async function decryptImage(attachment,conversationId){if(!attachment||!imageTypes.has(attachment.type)||typeof attachment.key!=="string"||typeof attachment.iv!=="string")throw new Error("Invalid encrypted image.");const key=await crypto.subtle.importKey("raw",unb64(attachment.key),{name:"AES-GCM"},false,["decrypt"]);let encrypted;if(typeof attachment.data==="string"){encrypted=unb64(attachment.data)}else{if(typeof attachment.fileId!=="string"||!conversationId)throw new Error("Image file reference is missing.");const signed=await api("/api/e2ee/files/"+encodeURIComponent(attachment.fileId)+"/url?conversationId="+encodeURIComponent(conversationId));const response=await fetch(signed.url,{credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("Image could not be fetched ("+response.status+").");encrypted=new Uint8Array(await response.arrayBuffer());if(attachment.sha256){const digest=await crypto.subtle.digest("SHA-256",encrypted),hash=[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,"0")).join("");if(hash!==attachment.sha256)throw new Error("Image file integrity check failed.")}}const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(attachment.iv)},key,encrypted);return URL.createObjectURL(new Blob([clear],{type:attachment.type}))}
+const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif","image/avif","image/bmp"])
+const videoTypes=new Set(["video/mp4","video/webm","video/ogg"])
+const audioTypes=new Set(["audio/mpeg","audio/mp3","audio/wav","audio/ogg","audio/aac","audio/mp4","audio/webm"])
+const textTypes=new Set(["text/plain","text/csv","application/json","application/xml","text/xml"])
+const isImageAttachment=attachment=>imageTypes.has(String(attachment?.type||"").toLowerCase())
+const isPreviewableAttachment=attachment=>isImageAttachment(attachment)||attachment?.type==="application/pdf"||videoTypes.has(attachment?.type)||audioTypes.has(attachment?.type)||textTypes.has(attachment?.type)
+const fileIcon=type=>type==="application/pdf"?"fa-file-pdf":String(type||"").startsWith("image/")?"fa-file-image":String(type||"").startsWith("video/")?"fa-file-video":String(type||"").startsWith("audio/")?"fa-file-audio":String(type||"").includes("zip")||String(type||"").includes("compressed")?"fa-file-zipper":String(type||"").startsWith("text/")||type==="application/json"?"fa-file-lines":"fa-file"
+async function encryptAttachment(file){if(file.size>20*1024*1024)throw new Error("Files must be 20 MB or smaller.");const type=file.type||"application/octet-stream",key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),clear=await file.arrayBuffer(),encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,clear),rawKey=await crypto.subtle.exportKey("raw",key);return {metadata:{name:file.name.slice(0,255),type,size:file.size,iv:b64(iv),key:b64(rawKey)},bytes:new Uint8Array(encrypted)}}
+async function decryptAttachment(attachment,conversationId){if(!attachment||typeof attachment.key!=="string"||typeof attachment.iv!=="string")throw new Error("Invalid encrypted file.");const key=await crypto.subtle.importKey("raw",unb64(attachment.key),{name:"AES-GCM"},false,["decrypt"]);let encrypted;if(typeof attachment.data==="string")encrypted=unb64(attachment.data);else{if(typeof attachment.fileId!=="string"||!conversationId)throw new Error("File reference is missing.");const signed=await api("/api/e2ee/files/"+encodeURIComponent(attachment.fileId)+"/url?conversationId="+encodeURIComponent(conversationId));const response=await fetch(signed.url,{credentials:"same-origin",cache:"no-store"});if(!response.ok)throw new Error("File could not be fetched ("+response.status+").");encrypted=new Uint8Array(await response.arrayBuffer());if(attachment.sha256){const digest=await crypto.subtle.digest("SHA-256",encrypted),hash=[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,"0")).join("");if(hash!==attachment.sha256)throw new Error("File integrity check failed.")}}const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(attachment.iv)},key,encrypted);return new Blob([clear],{type:attachment.type||"application/octet-stream"})}
+let activeAttachmentUrl=null
+function safeDownloadName(name){return String(name||"download").replace(/[\\/<>:"|?*\x00-\x1f]/g,"_").slice(0,255)||"download"}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=safeDownloadName(name);document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+async function openAttachment(attachment,conversationId){const blob=await decryptAttachment(attachment,conversationId),type=String(attachment.type||"application/octet-stream").toLowerCase(),name=safeDownloadName(attachment.name),url=URL.createObjectURL(blob);if(!isPreviewableAttachment(attachment)){downloadBlob(blob,name);URL.revokeObjectURL(url);return}if(activeAttachmentUrl)URL.revokeObjectURL(activeAttachmentUrl);activeAttachmentUrl=url;const viewer=$("#attachmentViewer"),content=$("#attachmentViewerContent"),title=$("#attachmentViewerTitle"),download=$("#attachmentViewerDownload");content.replaceChildren();title.textContent=name;download.href=url;download.download=name;let node;if(isImageAttachment(attachment)){node=document.createElement("img");node.alt=name;node.src=url}else if(type==="application/pdf"){node=document.createElement("iframe");node.src=url;node.title=name;node.setAttribute("sandbox","allow-same-origin")}else if(videoTypes.has(type)){node=document.createElement("video");node.src=url;node.controls=true;node.playsInline=true}else if(audioTypes.has(type)){node=document.createElement("audio");node.src=url;node.controls=true}else{node=document.createElement("pre");node.textContent=await blob.text()}node.className="attachment-preview-content";content.append(node);if(!viewer.open)viewer.showModal()}
+$("#attachmentViewer")?.addEventListener("close",()=>{if(activeAttachmentUrl)URL.revokeObjectURL(activeAttachmentUrl);activeAttachmentUrl=null;$("#attachmentViewerContent")?.replaceChildren()})
 const b64=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
 const unb64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]))}
@@ -123,12 +134,13 @@ async function getConversationKey(conversationId,recipient){
 async function encryptMessage(text){const iv=crypto.getRandomValues(new Uint8Array(12));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},activeAesKey,encoder.encode(text));return {ciphertext:b64(encrypted),nonce:b64(iv),protocolVersion:"uchat-aesgcm-v1"}}
 async function decryptMessage(message){try{const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(message.nonce)},activeAesKey,unb64(message.ciphertext));return decoder.decode(clear)}catch{return "[Unable to decrypt this message]"}}
 function renderUploadBubble(tasks){
-    const key="upload-"+tasks[0].batchId,total=tasks.reduce((sum,task)=>sum+task.file.size,0),done=tasks.reduce((sum,task)=>sum+task.file.size*(task.progress||0)/100,0),progress=total?Math.round(done/total*100):0,failed=tasks.filter(task=>task.status==="failed"||task.status==="cancelled").length,locked=tasks.some(task=>task.status==="cancelling"||task.status==="saving"||task.status==="sending"),active=tasks.some(task=>!["sent","failed","cancelled"].includes(task.status)),visible=tasks.slice(0,4)
-    const tiles=visible.map((task,index)=>'<button type="button" class="image-grid-item upload-grid-item" data-gallery-key="'+key+'" data-gallery-index="'+index+'" aria-label="View '+escapeHTML(task.file.name)+'"><img class="gallery-thumb" src="'+escapeHTML(task.previewUrl)+'" alt="'+escapeHTML(task.file.name)+'">'+(index===3&&tasks.length>4?'<span class="image-grid-more">+'+(tasks.length-4)+'</span>':"")+'</button>').join("")
-    galleryImages.set(key,tasks.map(task=>({src:task.previewUrl,alt:task.file.name,pendingTask:task})))
-    return '<article class="message pending-image-batch mine" data-upload-batch="'+tasks[0].batchId+'"><div class="image-grid upload-batch-grid">'+tiles+'</div><div class="upload-batch-progress"><div class="upload-batch-track"><progress max="100" value="'+progress+'" aria-label="Upload progress"></progress></div><strong>'+progress+'%</strong><button type="button" data-upload-batch-action="'+(active?"cancel":"retry")+'" data-batch-id="'+tasks[0].batchId+'" '+(locked?"disabled":"")+' aria-label="'+(active?"Cancel uploads":"Retry failed uploads")+'"><i class="fas '+(active?"fa-xmark":"fa-rotate-right")+'"></i></button></div><small class="pending-image-name">'+tasks.length+' images · '+(failed?failed+' need attention':active?"Uploading images":"Upload complete")+'</small></article>'
+    const key="upload-"+tasks[0].batchId,total=tasks.reduce((sum,task)=>sum+task.file.size,0),done=tasks.reduce((sum,task)=>sum+task.file.size*(task.progress||0)/100,0),progress=total?Math.round(done/total*100):0,failed=tasks.filter(task=>task.status==="failed"||task.status==="cancelled").length,locked=tasks.some(task=>task.status==="cancelling"||task.status==="saving"||task.status==="sending"),active=tasks.some(task=>!["sent","failed","cancelled"].includes(task.status)),images=tasks.every(task=>isImageAttachment({type:task.file.type}))
+    let content
+    if(images){const visible=tasks.slice(0,4),tiles=visible.map((task,index)=>'<button type="button" class="image-grid-item upload-grid-item" data-gallery-key="'+key+'" data-gallery-index="'+index+'" aria-label="View '+escapeHTML(task.file.name)+'"><img class="gallery-thumb" src="'+escapeHTML(task.previewUrl)+'" alt="'+escapeHTML(task.file.name)+'">'+(index===3&&tasks.length>4?'<span class="image-grid-more">+'+(tasks.length-4)+'</span>':"")+'</button>').join("");galleryImages.set(key,tasks.map(task=>({src:task.previewUrl,alt:task.file.name,pendingTask:task})));content='<div class="image-grid upload-batch-grid">'+tiles+'</div>'}
+    else{content='<div class="upload-file-list">'+tasks.map(task=>'<div class="upload-file-row"><span class="message-file-icon"><i class="fas '+fileIcon(task.file.type)+'"></i></span><span class="upload-file-name">'+escapeHTML(task.file.name)+'</span><small>'+(task.status==="sent"?"Sent":task.status==="failed"?"Failed":task.status==="cancelled"?"Cancelled":Math.round(task.progress||0)+"%")+'</small></div>').join("")+'</div>'}
+    return '<article class="message pending-image-batch mine" data-upload-batch="'+tasks[0].batchId+'">'+content+'<div class="upload-batch-progress"><div class="upload-batch-track"><progress max="100" value="'+progress+'" aria-label="Upload progress"></progress></div><strong>'+progress+'%</strong><button type="button" data-upload-batch-action="'+(active?"cancel":"retry")+'" data-batch-id="'+tasks[0].batchId+'" '+(locked?"disabled":"")+' aria-label="'+(active?"Cancel uploads":"Retry failed uploads")+'"><i class="fas '+(active?"fa-xmark":"fa-rotate-right")+'"></i></button></div><small class="pending-image-name">'+tasks.length+' files · '+(failed?failed+' need attention':active?"Uploading files":"Upload complete")+'</small></article>'
 }
-function updateUploadBubble(task){const batch=pendingUploads.filter(item=>item.batchId===task.batchId);const bubble=$("#messages [data-upload-batch='"+CSS.escape(task.batchId)+"']");if(!bubble)return;const total=batch.reduce((sum,item)=>sum+item.file.size,0),done=batch.reduce((sum,item)=>sum+item.file.size*(item.progress||0)/100,0),progress=total?Math.round(done/total*100):0,bar=bubble.querySelector(".upload-batch-track progress"),label=bubble.querySelector(".upload-batch-progress strong"),button=bubble.querySelector("[data-upload-batch-action]");if(bar)bar.value=progress;if(label)label.textContent=progress+"%";if(button){const active=batch.some(item=>!["sent","failed","cancelled"].includes(item.status)),locked=batch.some(item=>item.status==="cancelling"||item.status==="saving"||item.status==="sending");button.disabled=locked;button.dataset.uploadBatchAction=active?"cancel":"retry";button.innerHTML='<i class="fas '+(active?"fa-xmark":"fa-rotate-right")+'"></i>'}const note=bubble.querySelector(".pending-image-name"),failed=batch.filter(item=>item.status==="failed"||item.status==="cancelled").length;if(note)note.textContent=batch.length+" images · "+(failed?failed+" need attention":batch.every(item=>item.status==="sent")?"Upload complete":"Uploading images");if(activeGallery.length&&activeGallery[activeGalleryIndex]?.pendingTask===task)showGalleryImage()}
+function updateUploadBubble(task){const batch=pendingUploads.filter(item=>item.batchId===task.batchId);const bubble=$("#messages [data-upload-batch='"+CSS.escape(task.batchId)+"']");if(!bubble)return;const total=batch.reduce((sum,item)=>sum+item.file.size,0),done=batch.reduce((sum,item)=>sum+item.file.size*(item.progress||0)/100,0),progress=total?Math.round(done/total*100):0,bar=bubble.querySelector(".upload-batch-track progress"),label=bubble.querySelector(".upload-batch-progress strong"),button=bubble.querySelector("[data-upload-batch-action]");if(bar)bar.value=progress;if(label)label.textContent=progress+"%";if(button){const active=batch.some(item=>!["sent","failed","cancelled"].includes(item.status)),locked=batch.some(item=>item.status==="cancelling"||item.status==="saving"||item.status==="sending");button.disabled=locked;button.dataset.uploadBatchAction=active?"cancel":"retry";button.innerHTML='<i class="fas '+(active?"fa-xmark":"fa-rotate-right")+'"></i>'}const note=bubble.querySelector(".pending-image-name"),failed=batch.filter(item=>item.status==="failed"||item.status==="cancelled").length;if(note)note.textContent=batch.length+" files · "+(failed?failed+" need attention":batch.every(item=>item.status==="sent")?"Upload complete":"Uploading files");if(task.previewUrl&&activeGallery.length&&activeGallery[activeGalleryIndex]?.pendingTask===task)showGalleryImage()}
 function renderMessages(){
     const el=$("#messages")
     messages.sort((a,b)=>(a.created_at||0)-(b.created_at||0))
@@ -137,14 +149,14 @@ function renderMessages(){
     let galleryId=0
     for(let i=0;i<messages.length;){
         const message=messages[i],id=message.id||message.messageId
-        if(message.attachment&&!message.body){
+        if(message.attachment&&!message.body&&isImageAttachment(message.attachment)){
             const group=[message]
             let j=i+1
             while(j<messages.length&&messages[j].attachment&&!messages[j].body&&messages[j].is_mine===message.is_mine){group.push(messages[j]);j++}
             if(group.length>1){
                 const key="gallery-"+(++galleryId),visible=group.slice(0,4)
                 html.push('<article class="message image-message-group '+(message.is_mine?"mine":"")+'"><div class="image-grid" data-gallery-key="'+key+'">'+visible.map((item,index)=>'<button type="button" class="image-grid-item" data-gallery-key="'+key+'" data-gallery-index="'+index+'" aria-label="Open image '+(index+1)+'"><img class="gallery-thumb" alt="'+escapeHTML(item.attachment.name||"Shared image")+'">'+(index===3&&group.length>4?'<span class="image-grid-more">+'+(group.length-4)+'</span>':"")+'</button>').join("")+'</div><time>'+new Date((group[group.length-1].created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+'</time></article>')
-                decryptJobs.push(Promise.all(group.map(item=>decryptImage(item.attachment,activeConversation))).then(sources=>{
+                decryptJobs.push(Promise.all(group.map(async item=>URL.createObjectURL(await decryptAttachment(item.attachment,activeConversation)))).then(sources=>{
                     galleryImages.set(key,sources.map((src,index)=>({src,alt:group[index].attachment.name||"Shared image"})))
                     const grid=el.querySelector('[data-gallery-key="'+key+'"]')
                     if(grid)grid.querySelectorAll(".gallery-thumb").forEach((image,index)=>{image.src=sources[index]})
@@ -153,9 +165,10 @@ function renderMessages(){
                 continue
             }
         }
-        const article='<article class="message '+(message.is_mine?"mine":"")+'">'+(message.body?'<div class="message-text">'+escapeHTML(message.body)+'</div>':"")+(message.attachment?'<button type="button" class="single-image-button" data-gallery-key="single-'+escapeHTML(id)+'" data-gallery-index="0" aria-label="Open image"><img class="message-image" data-image-message="'+escapeHTML(id)+'" alt="'+escapeHTML(message.attachment.name||"Shared image")+'"></button><span class="image-caption">'+escapeHTML(message.attachment.name||"Image")+'</span>':"")+'<time>'+new Date((message.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(message.is_mine?(message.read_at?" · Read":message.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>'
+        const attachment=message.attachment,imageAttachment=attachment&&isImageAttachment(attachment),name=attachment?.name||"File",fileMarkup=attachment?(imageAttachment?'<button type="button" class="single-image-button" data-gallery-key="single-'+escapeHTML(id)+'" data-gallery-index="0" aria-label="Open image"><img class="message-image" data-image-message="'+escapeHTML(id)+'" alt="'+escapeHTML(name)+'"></button><span class="image-caption">'+escapeHTML(name)+'</span>':'<button type="button" class="message-file-card" data-file-message="'+escapeHTML(id)+'"><span class="message-file-icon"><i class="fas '+fileIcon(attachment.type)+'"></i></span><span class="message-file-details"><strong>'+escapeHTML(name)+'</strong><small>'+(Number(attachment.size)>0?Math.ceil(attachment.size/1024)+" KB":"File")+'</small></span><span class="message-file-action">'+(isPreviewableAttachment(attachment)?"Preview":"Download")+'</span></button>'):""
+        const article='<article class="message '+(message.is_mine?"mine":"")+'">'+(message.body?'<div class="message-text">'+escapeHTML(message.body)+'</div>':"")+fileMarkup+'<time>'+new Date((message.created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+(message.is_mine?(message.read_at?" · Read":message.delivered_at?" · Delivered":" · Sent"):"")+'</time></article>'
         html.push(article)
-        if(message.attachment)decryptJobs.push(decryptImage(message.attachment,activeConversation).then(src=>{galleryImages.set("single-"+id,[{src,alt:message.attachment.name||"Shared image"}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("image-decrypt",error,{messageId:id})}))
+        if(imageAttachment)decryptAttachment(attachment,activeConversation).then(blob=>{const src=URL.createObjectURL(blob);galleryImages.set("single-"+id,[{src,alt:name}]);const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image&&image.isConnected)image.src=src}).catch(error=>{const image=el.querySelector('[data-image-message="'+CSS.escape(id)+'"]');if(image)image.alt="Unable to decrypt image";logError("attachment-decrypt",error,{messageId:id})})
         i++
     }
     el.innerHTML=html.join("")+[...new Set(pendingUploads.filter(task=>task.conversationId===activeConversation).map(task=>task.batchId))].map(batchId=>renderUploadBubble(pendingUploads.filter(task=>task.batchId===batchId))).join("")+(typingVisible?'<div class="message typing-bubble" aria-label="Typing"><i></i><i></i><i></i></div>':"")
@@ -250,31 +263,31 @@ $("#conversationList")?.addEventListener("click",async event=>{const button=even
 function showGalleryImage(){const viewer=$("#imageViewer"),full=$("#imageViewerImage"),counter=$("#imageViewerCounter"),previous=$("#imageViewerPrevious"),next=$("#imageViewerNext"),item=activeGallery[activeGalleryIndex],status=$("#imageViewerUploadStatus"),action=$("#imageViewerUploadAction");if(!item||!viewer||!full)return;full.src=item.src;full.alt=item.alt||"Shared image";counter.textContent=(activeGalleryIndex+1)+" / "+activeGallery.length;previous.hidden=activeGallery.length<2;next.hidden=activeGallery.length<2;if(item.pendingTask){const task=item.pendingTask,progress=Math.round(task.progress||0),retry=task.status==="failed"||task.status==="cancelled",locked=task.status==="saving"||task.status==="sending"||task.status==="cancelling";status.hidden=false;status.textContent=task.status==="saving"?"Saving":task.status==="sending"?"Sending":task.status==="cancelling"?"Cancelling":retry?(task.status==="failed"?"Failed":"Cancelled"):task.status==="sent"?"Sent":progress+"%";const ring=$("#imageViewerUploadRing");if(ring)ring.setAttribute("stroke-dashoffset",String(113.1-(113.1*progress/100)));action.hidden=task.status==="sent";action.disabled=locked;action.dataset.uploadAction=retry?"retry":"cancel";action.dataset.uploadId=task.id;action.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}else{status.hidden=true;action.hidden=true}if(!viewer.open)viewer.showModal()}
 function moveGallery(direction){if(!activeGallery.length)return;activeGalleryIndex=(activeGalleryIndex+direction+activeGallery.length)%activeGallery.length;showGalleryImage()}
 $("#messages")?.addEventListener("scroll",()=>{const el=$("#messages");if(el&&el.scrollTop<=70)loadOlderMessages().catch(error=>logError("history-scroll",error,{conversationId:activeConversation}))},{passive:true})
-$("#messages")?.addEventListener("click",event=>{const trigger=event.target.closest("[data-gallery-key]");if(!trigger)return;const gallery=galleryImages.get(trigger.dataset.galleryKey);if(!gallery?.length)return;activeGallery=gallery;activeGalleryIndex=Math.min(Number(trigger.dataset.galleryIndex)||0,gallery.length-1);showGalleryImage()})
+$("#messages")?.addEventListener("click",event=>{const fileTrigger=event.target.closest("[data-file-message]");if(fileTrigger){const message=messages.find(item=>(item.id||item.messageId)===fileTrigger.dataset.fileMessage);if(message?.attachment)openAttachment(message.attachment,activeConversation).catch(error=>{logError("file-open",error,{messageId:fileTrigger.dataset.fileMessage});toast("Could not open this file: "+error.message)});return}const trigger=event.target.closest("[data-gallery-key]");if(!trigger)return;const gallery=galleryImages.get(trigger.dataset.galleryKey);if(!gallery?.length)return;activeGallery=gallery;activeGalleryIndex=Math.min(Number(trigger.dataset.galleryIndex)||0,gallery.length-1);showGalleryImage()})
 $("#imageViewer")?.addEventListener("click",event=>{if(event.target.closest("#imageViewerUploadAction")){const button=event.target.closest("#imageViewerUploadAction"),task=pendingUploads.find(item=>item.id===button.dataset.uploadId);if(task){if(button.dataset.uploadAction==="cancel")cancelPendingUpload(task.id);else{task.cancelled=false;task.status="queued";task.progress=0;task.error=null;uploadQueue.push(task);runUploadQueue()}showGalleryImage()}return}if(event.target===event.currentTarget||event.target.closest("[data-close-image-viewer]"))event.currentTarget.close();else if(event.target.closest("#imageViewerPrevious"))moveGallery(-1);else if(event.target.closest("#imageViewerNext"))moveGallery(1)})
 $("#imageViewer")?.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();moveGallery(-1)}else if(event.key==="ArrowRight"){event.preventDefault();moveGallery(1)}})
-function renderSelectedImages(){
+function renderSelectedFiles(){
     const list=$("#imagePreviewList")
     if(!list)return
-    list.innerHTML=selectedImages.map((item,index)=>'<div class="image-preview-item"><img src="'+escapeHTML(item.url)+'" alt=""><div><strong>'+escapeHTML(item.file.name)+'</strong><span>'+Math.ceil(item.file.size/1024)+' KB</span></div><button type="button" data-remove-selected-image="'+index+'" aria-label="Remove image"><i class="fas fa-times"></i></button></div>').join("")
-    $("#imagePreview").hidden=!selectedImages.length
+    list.innerHTML=selectedFiles.map((item,index)=>'<div class="image-preview-item">'+(item.url?'<img src="'+escapeHTML(item.url)+'" alt="">':'<span class="message-file-icon"><i class="fas '+fileIcon(item.file.type)+'"></i></span>')+'<div><strong>'+escapeHTML(item.file.name)+'</strong><span>'+Math.ceil(item.file.size/1024)+' KB</span></div><button type="button" data-remove-selected-image="'+index+'" aria-label="Remove file"><i class="fas fa-times"></i></button></div>').join("")
+    $("#imagePreview").hidden=!selectedFiles.length
 }
 $("#attachImage")?.addEventListener("click",()=>$("#imageInput").click())
 $("#imageInput")?.addEventListener("change",()=>{
     for(const file of [...($("#imageInput").files||[])]){
-        if(!imageTypes.has(file.type)||file.size>20*1024*1024){toast(file.name+" is not supported or exceeds 20 MB.");continue}
-        selectedImages.push({file,url:URL.createObjectURL(file)})
+        if(file.size>20*1024*1024){toast(file.name+" exceeds 20 MB.");continue}
+        selectedFiles.push({file,url:isImageAttachment({type:file.type})?URL.createObjectURL(file):null})
     }
     $("#imageInput").value=""
-    renderSelectedImages()
+    renderSelectedFiles()
 })
 $("#imagePreview")?.addEventListener("click",event=>{
     const remove=event.target.closest("[data-remove-selected-image]")
     if(!remove)return
-    const index=Number(remove.dataset.removeSelectedImage),item=selectedImages[index]
-    if(item)URL.revokeObjectURL(item.url)
-    selectedImages.splice(index,1)
-    renderSelectedImages()
+    const index=Number(remove.dataset.removeSelectedImage),item=selectedFiles[index]
+    if(item?.url)URL.revokeObjectURL(item.url)
+    selectedFiles.splice(index,1)
+    renderSelectedFiles()
 })
 function cancelPendingUpload(id){
     const task=pendingUploads.find(item=>item.id===id)
@@ -284,13 +297,13 @@ function cancelPendingUpload(id){
     else{task.status="cancelled";uploadQueue=uploadQueue.filter(item=>item!==task)}
     updateUploadBubble(task)
 }
-async function uploadImageTask(task){
+async function uploadFileTask(task){
     if(task.cancelled)return
     activeUpload=task;task.status="preparing";task.progress=0;renderMessages()
     try{
         let attachment=task.attachment
         if(!attachment){
-            const encrypted=await encryptImage(task.file)
+            const encrypted=await encryptAttachment(task.file)
             if(task.cancelled)return
             task.status="uploading";renderMessages()
             window.UChatE2EE?.setUploadProgressListener?.((loaded,total)=>{
@@ -299,7 +312,7 @@ async function uploadImageTask(task){
                 updateUploadBubble(task)
             })
             const uploaded=await signalRelay.uploadEncryptedFile(task.conversationId,encrypted.bytes)
-            if(!uploaded?.fileId||!uploaded?.sha256)throw new Error("The server did not confirm the encrypted image file.")
+            if(!uploaded?.fileId||!uploaded?.sha256)throw new Error("The server did not confirm the encrypted file.")
             attachment={...encrypted.metadata,fileId:uploaded.fileId,sha256:uploaded.sha256}
             task.attachment=attachment
         }
@@ -313,17 +326,17 @@ async function uploadImageTask(task){
         try{
             const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:task.conversationId,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
             if(activeConversation===task.conversationId&&!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
-        }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("Image sent, but local history could not be saved.")}
+        }catch(error){logError("upload-local-save",error,{messageId:result.messageId});toast("File sent, but local history could not be saved.")}
         task.status="sent"
         const batchItems=pendingUploads.filter(item=>item.batchId===task.batchId)
-        if(batchItems.every(item=>item.status==="sent")){for(const item of batchItems)URL.revokeObjectURL(item.previewUrl);pendingUploads=pendingUploads.filter(item=>item.batchId!==task.batchId)}
+        if(batchItems.every(item=>item.status==="sent")){for(const item of batchItems)if(item.previewUrl)URL.revokeObjectURL(item.previewUrl);pendingUploads=pendingUploads.filter(item=>item.batchId!==task.batchId)}
         if(activeConversation===task.conversationId)renderMessages()
         loadConversations().catch(()=>{})
     }catch(error){
         window.UChatE2EE?.setUploadProgressListener?.(null)
         task.status=task.cancelled||/cancel/i.test(error.message)?"cancelled":"failed"
         task.error=error.message
-        logError("image-upload",error,{file:task.file.name,conversationId:task.conversationId})
+        logError("file-upload",error,{file:task.file.name,conversationId:task.conversationId})
         updateUploadBubble(task)
     }finally{if(activeUpload===task){activeUpload=null;if(task.cancelled&&task.status==="cancelling"){task.status="cancelled";updateUploadBubble(task)}}}
 }
@@ -333,16 +346,16 @@ async function runUploadQueue(){
     while(uploadQueue.length){
         const task=uploadQueue.shift()
         if(task.cancelled)continue
-        await uploadImageTask(task)
+        await uploadFileTask(task)
     }
     uploadQueueRunning=false
 }
-function queueImageUploads(files,body){
+function queueFileUploads(files,body){
     const batchId=crypto.randomUUID(),batch=files.map((item,index)=>({id:crypto.randomUUID(),batchId,file:item.file,previewUrl:item.url,body:index===0?body:"",conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId,status:"queued",progress:0,cancelled:false}))
     pendingUploads.push(...batch)
     uploadQueue.push(...batch)
-    selectedImages=[]
-    renderSelectedImages()
+    selectedFiles=[]
+    renderSelectedFiles()
     renderMessages()
     runUploadQueue()
 }
@@ -351,10 +364,10 @@ $("#messageInput")?.addEventListener("blur",stopTyping)
 $("#messageForm")?.addEventListener("submit",async event=>{
     event.preventDefault()
     stopTyping()
-    const input=$("#messageInput"),body=input.value.trim(),button=$("#messageForm button[type=submit]"),files=[...selectedImages]
-    if(!body&&!files.length){toast("Write a message or attach an image.");return}
+    const input=$("#messageInput"),body=input.value.trim(),button=$("#messageForm button[type=submit]"),files=[...selectedFiles]
+    if(!body&&!files.length){toast("Write a message or attach a file.");return}
     if(!activeConversation||!activeRecipientProtocolId||!signalClient){toast("Secure messaging is not ready.");return}
-    if(files.length){queueImageUploads(files,body);input.value="";return}
+    if(files.length){queueFileUploads(files,body);input.value="";return}
     button.disabled=true
     const payload={body,conversationId:activeConversation}
     try{
