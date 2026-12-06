@@ -3,6 +3,8 @@ import {indexedDbStore} from "@open-e2ee/signal-protocol-sdk/local/store/web"
 
 const encoder=new TextEncoder()
 let uploadProgressListener=null
+const activeUploadXhrs=new Set()
+export function cancelCurrentUpload(){for(const xhr of activeUploadXhrs)if(xhr.readyState!==XMLHttpRequest.DONE)xhr.abort()}
 export function setUploadProgressListener(listener){uploadProgressListener=typeof listener==="function"?listener:null}
 function openAppDatabase(){
     return new Promise((resolve,reject)=>{
@@ -165,14 +167,16 @@ class UChatRelay{
         void ("[UChat E2EE][KEY TRACE] Encrypted envelope sent",{targetUserId:body.targetUserId,targetDeviceId:body.targetDeviceId,senderUserId:body.senderUserId,senderDeviceId:body.senderDeviceId,recipientRegistrationId:body.recipientRegistrationId,messageType:body.messageType,ciphertextBytes:envelope.ciphertext?.byteLength??envelope.ciphertext?.length??null})
         return new Promise((resolve,reject)=>{
             const xhr=new XMLHttpRequest()
+            activeUploadXhrs.add(xhr)
+            const cleanup=()=>activeUploadXhrs.delete(xhr)
             xhr.open("POST","/api/e2ee/envelopes")
             xhr.withCredentials=true
             xhr.setRequestHeader("Content-Type","application/json")
             xhr.upload.addEventListener("progress",event=>{if(event.lengthComputable)uploadProgressListener?.(event.loaded,event.total)})
-            xhr.addEventListener("load",()=>{const data=(()=>{try{return JSON.parse(xhr.responseText)}catch{return {}}})();if(xhr.status>=200&&xhr.status<300)resolve(data);else reject(new Error(data.error||"The encryption relay request failed."))})
-            xhr.addEventListener("error",()=>reject(new Error("The image upload failed. Check your connection and try again.")))
-            xhr.addEventListener("timeout",()=>reject(new Error("The image upload timed out.")))
-            xhr.addEventListener("abort",()=>reject(new Error("The image upload was cancelled.")))
+            xhr.addEventListener("load",()=>{cleanup();const data=(()=>{try{return JSON.parse(xhr.responseText)}catch{return {}}})();if(xhr.status>=200&&xhr.status<300)resolve(data);else reject(new Error(data.error||"The encryption relay request failed."))})
+            xhr.addEventListener("error",()=>{cleanup();reject(new Error("The image upload failed. Check your connection and try again."))})
+            xhr.addEventListener("timeout",()=>{cleanup();reject(new Error("The image upload timed out."))})
+            xhr.addEventListener("abort",()=>{cleanup();reject(new Error("The image upload was cancelled."))})
             xhr.timeout=180000
             xhr.send(JSON.stringify(body))
         })
