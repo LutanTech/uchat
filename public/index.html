@@ -37,14 +37,7 @@
 
       <div class="top-actions home-top-actions">
         <a href="/chat" class="home-nav-mobile"><i class="fas fa-comment-dots"></i><span>Messages</span></a>
-        <div class="activity-wrap">
-          <button id="notificationButton" class="activity-button" type="button" aria-label="Activity" aria-expanded="false" aria-controls="notificationPanel" hidden><i class="far fa-bell"></i><span id="notificationCount" class="count-badge" hidden>0</span></button>
-          <section id="notificationPanel" class="notification-panel" hidden aria-label="Activity">
-            <div class="activity-panel-head"><div><strong>Activity</strong><span>Updates and replies</span></div><button type="button" id="closeActivity" aria-label="Close activity"><i class="fas fa-times"></i></button></div>
-            <div id="notificationItems" class="notification-items"><div class="empty">No activity yet.</div></div>
-          </section>
-        </div>
-        <div class="profile-wrap">
+                <div class="profile-wrap">
           <button id="profileMenuButton" class="profile-trigger" type="button" aria-expanded="false" aria-controls="profileMenu" hidden><span class="profile-avatar"><i class="fas fa-user"></i></span><span id="identity" class="identity">Account</span><i class="fas fa-chevron-down profile-chevron"></i></button>
           <div id="profileMenu" class="profile-menu" hidden>
             <div class="profile-menu-label">YOUR ACCOUNT</div>
@@ -105,41 +98,9 @@
     </section>
 
     <section class="wall lg:col-span-7 bg-[#131022]/90 border border-white/10 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5">
-      <div class="section-head flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
-        <div>
-          <p class="eyebrow text-[11px] font-bold tracking-widest uppercase text-violet-400 flex items-center gap-1.5">
-            <i class="fas fa-broadcast-tower"></i> COMMUNITY
-          </p>
-          <h2 class="text-xl font-bold text-white mt-0.5">Public wall</h2>
-        </div>
-        <span class="expiry inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
-          <i class="fas fa-clock text-[11px]"></i> Posts disappear after 24 hours
-        </span>
-      </div>
-
-      <form id="postForm" class="post-form space-y-3 bg-[#0d0b18] p-4 rounded-2xl border border-white/10" hidden>
-        <textarea id="postBody" maxlength="1000" rows="3" placeholder="What would you like to share?" required class="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none resize-none"></textarea>
-        <div class="form-foot flex items-center justify-between pt-2 border-t border-white/5">
-          <span class="text-xs text-slate-400 flex items-center gap-1.5">
-            <i class="fas fa-eye text-violet-400"></i> Visible to signed in members
-          </span>
-          <button class="button px-4 py-2 rounded-xl text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition flex items-center gap-2 shadow-md shadow-violet-600/20" type="submit">
-            <i class="fas fa-paper-plane"></i> Publish post
-          </button>
-        </div>
-      </form>
-
-      <div id="wallHint" class="wall-hint p-4 rounded-2xl bg-violet-500/10 border border-violet-500/20 text-sm text-violet-200 flex items-center gap-3">
-        <i class="fas fa-info-circle text-violet-400 text-base"></i>
-        <span>Sign in to view the community wall and join the conversation.</span>
-      </div>
-
-      <div id="posts" class="posts space-y-3 max-h-[520px] overflow-y-auto pr-1">
-        <div class="empty py-12 text-center text-sm text-slate-500 flex flex-col items-center gap-2">
-          <i class="fas fa-spinner fa-spin text-violet-400 text-lg"></i>
-          <span>Loading the wall…</span>
-        </div>
-      </div>
+      <div class="section-head"><p class="eyebrow">PRIVATE MESSAGING</p><h2 class="text-xl font-bold text-white mt-0.5">Your conversations, kept private</h2></div>
+      <p class="text-sm text-slate-400">Message people directly using their chosen username. Message contents and attachments are encrypted on your device before delivery.</p>
+      <a href="/chat" class="button inline-flex items-center gap-2 self-start"><i class="fas fa-lock"></i> Open Messages</a>
     </section>
   </main>
 
