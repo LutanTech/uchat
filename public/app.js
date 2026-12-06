@@ -176,6 +176,8 @@ $("#searchResults")?.addEventListener("click",async event=>{const button=event.t
 $("#conversationList")?.addEventListener("contextmenu",event=>{const item=event.target.closest("[data-conversation]");if(!item)return;event.preventDefault();const row=item.closest(".conversation-row"),trigger=row?.querySelector("[data-chat-menu]");trigger?.click()});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")document.querySelectorAll(".conversation-context-menu").forEach(menu=>{menu.hidden=true;menu.closest(".conversation-options")?.querySelector("[data-chat-menu]")?.setAttribute("aria-expanded","false")})});
 $("#conversationList")?.addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
+$("#messages")?.addEventListener("click",event=>{const image=event.target.closest(".message-image");if(!image||!image.src)return;const viewer=$("#imageViewer"),full=$("#imageViewerImage");if(!viewer||!full)return;full.src=image.src;viewer.showModal()})
+$("#imageViewer")?.addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("[data-close-image-viewer]"))event.currentTarget.close()})
 $("#attachImage")?.addEventListener("click",()=>$("#imageInput").click())
 $("#imageInput")?.addEventListener("change",()=>{const file=$("#imageInput").files?.[0];if(!file)return;if(!imageTypes.has(file.type)||file.size>20*1024*1024){toast("Choose a JPG, PNG, WEBP or GIF image up to 20 MB.");$("#imageInput").value="";return}selectedImage=file;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=URL.createObjectURL(file);$("#imagePreviewThumb").src=selectedImageUrl;$("#imagePreviewName").textContent=file.name;$("#imagePreview").hidden=false})
 $("#removeSelectedImage")?.addEventListener("click",()=>{selectedImage=null;$("#imageInput").value="";$("#imagePreview").hidden=true;if(selectedImageUrl)URL.revokeObjectURL(selectedImageUrl);selectedImageUrl=null})
@@ -197,8 +199,13 @@ $("#messageForm")?.addEventListener("submit",async event=>{
     try{
         void ("[UChat][SEND] Encrypting and submitting message",{conversationId:activeConversation,recipientProtocolId:activeRecipientProtocolId})
         const attachment=file?await encryptImage(file):null
+        const progress=$("#uploadProgress"),progressBar=$("#uploadProgressBar"),progressText=$("#uploadProgressText")
+        if(file){progress.hidden=false;progressBar.value=0;progressText.textContent="Preparing encrypted image…"}
+        window.UChatE2EE?.setUploadProgressListener?.((loaded,total)=>{const percent=Math.round(loaded/total*100);progressBar.value=percent;progressText.textContent="Uploading image… "+percent+"%"})
         const payload={body,conversationId:activeConversation,...(attachment?{attachment}:{})}
         const result=await signalClient.send(activeRecipientProtocolId,payload)
+        window.UChatE2EE?.setUploadProgressListener?.(null)
+        if(progress)progress.hidden=true
         void ("[UChat][SEND] Relay accepted message",result)
         input.value=""
         selectedImage=null
@@ -213,7 +220,7 @@ $("#messageForm")?.addEventListener("submit",async event=>{
             await refreshSafetyNumber()
             await loadConversations()
         }catch(error){logError("send-local-save",error,{result,conversationId:activeConversation});toast("Message sent, but local history could not be saved: "+error.message)}
-    }catch(error){logError("send-failed",error,state);toast("Message not sent: "+error.message)}
+    }catch(error){window.UChatE2EE?.setUploadProgressListener?.(null);const progress=$("#uploadProgress");if(progress)progress.hidden=true;logError("send-failed",error,state);toast("Message not sent: "+error.message)}
     finally{button.disabled=false}
 })
 async function init(){ensureActivityUI();setUser(null);try{const data=await api("/api/me");setUser(data.user);try{await setupDevice()}catch(error){console.error("[UChat] Legacy key unavailable:",error.message)}connectSocket();if(document.body.classList.contains("chat-page"))await setupSignal();await loadNotifications();await loadPosts();const params=new URLSearchParams(location.search);if(params.has("reply")){const found=await api("/api/users/search?q="+encodeURIComponent(params.get("reply")));if(found.users?.length){const target=found.users[0];const opened=await api("/api/conversations",{method:"POST",body:JSON.stringify({publicName:target.publicName})});await openConversation(opened.conversation.id,target.publicName,target.protocolId);const wall=await api("/api/posts");const post=wall.posts.find(item=>String(item.id)===String(params.get("post")));$("#messageInput").value=post?"Replying to your post: "+post.body+"\n\n": "Replying to your post #"+(params.get("post")||"")+". ";$("#messageInput").focus()}history.replaceState({},"",location.pathname)}}catch(error){if(error.status!==401)logError("init",error,{authenticated:!!currentUser,protocolId:currentUser?.protocolId});setUser(null);if(error.status===401&&document.body.classList.contains("chat-page")){location.replace("/?login=1");return}}await loadPosts()}
