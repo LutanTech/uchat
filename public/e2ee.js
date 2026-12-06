@@ -249995,8 +249995,8 @@ var UChatE2EE = (() => {
         return { body: message.content };
       }
     })() : message.content || {};
-    const normalized = { messageId: message.messageId || crypto.randomUUID(), conversationId: payload.conversationId || message.conversationId, senderId: message.senderId, senderDeviceId: message.senderDeviceId || null, body: typeof payload.body === "string" ? payload.body : typeof payload.text === "string" ? payload.text : "", receivedAt: message.receivedAt || Date.now(), is_mine: !!message.is_mine, created_at: Math.floor((message.receivedAt || Date.now()) / 1e3), delivered_at: null, read_at: null };
-    if (!normalized.conversationId || !normalized.senderId || !normalized.body) throw new Error("Invalid encrypted message content.");
+    const normalized = { messageId: message.messageId || crypto.randomUUID(), conversationId: payload.conversationId || message.conversationId, senderId: message.senderId, senderDeviceId: message.senderDeviceId || null, body: typeof payload.body === "string" ? payload.body : typeof payload.text === "string" ? payload.text : "", attachment: payload.attachment && typeof payload.attachment === "object" ? payload.attachment : null, receivedAt: message.receivedAt || Date.now(), is_mine: !!message.is_mine, created_at: Math.floor((message.receivedAt || Date.now()) / 1e3), delivered_at: null, read_at: null };
+    if (!normalized.conversationId || !normalized.senderId || !normalized.body && !normalized.attachment) throw new Error("Invalid encrypted message content.");
     const db = await openAppDatabase(), key2 = await appEncryptionKey(db), iv = crypto.getRandomValues(new Uint8Array(12));
     const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key2, encoder.encode(JSON.stringify(normalized)));
     const record = { messageId: normalized.messageId, conversationId: normalized.conversationId, receivedAt: normalized.receivedAt, iv: bytesToBase642(iv), ciphertext: bytesToBase642(new Uint8Array(ciphertext)) };
