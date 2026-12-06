@@ -13,7 +13,7 @@ const {createE2EERelayRouter}=require("./lib/e2ee-relay")
 
 const app=express()
 const server=http.createServer(app)
-const io=new Server(server,{maxHttpBufferSize:40*1024*1024,perMessageDeflate:false})
+const io=new Server(server,{maxHttpBufferSize:1024*1024,perMessageDeflate:false})
 const PORT=Number(process.env.PORT)||3000
 const COOKIE_NAME="uchat_session"
 const ADMIN_COOKIE_NAME="uchat_admin_session"
