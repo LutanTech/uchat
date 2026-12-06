@@ -6,7 +6,7 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
-let selectedImages=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0
+let selectedImages=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false
 const galleryImages=new Map()
 const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif"])
 function bytesToBase64(bytes){let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(binary)}
@@ -177,7 +177,37 @@ async function refreshSafetyNumber(){
         identityTrusted=true
     }catch(error){logError("identity-check",error,{recipientProtocolId:activeRecipientProtocolId,conversationId:activeConversation})}
 }
-async function openConversation(id,recipient,protocolId){stopTyping();clearTimeout(typingIndicatorTimer);if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation);activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;identityTrusted=false;typingVisible=false;activeAesKey=null;$("#messageInput").disabled=false;$("#messageForm button[type=submit]").disabled=false;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#messages").innerHTML='<div class="empty">Loading conversation…</div>';await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber();if(device){try{activeAesKey=await getConversationKey(id,recipient);const data=await api("/api/conversations/"+id+"/messages");messages=await Promise.all(data.messages.map(async message=>({...message,body:await decryptMessage(message)})))}catch(error){console.error("[UChat] Legacy history unavailable:",error.message)}}try{const local=await window.UChatE2EE.loadAppMessages(id);for(const item of local)if(!messages.some(message=>message.id===item.messageId))messages.push({...item,id:item.messageId})}catch(error){console.error("[UChat] Local history unavailable:",error.message)}await api("/api/conversations/"+id+"/read",{method:"POST",body:"{}"}).catch(()=>{});renderMessages();loadConversations().catch(()=>{})}
+async function openConversation(id,recipient,protocolId){
+    stopTyping();clearTimeout(typingIndicatorTimer);if(activeConversation&&socket)socket.emit("conversation:leave",activeConversation)
+    activeConversation=id;activeRecipient=recipient;activeRecipientProtocolId=protocolId||null;identityTrusted=false;typingVisible=false;activeAesKey=null;historyLoading=false;historyHasMore=true;legacyCursor=null;localCursor=null;legacyHasMore=false;historyConversation=id
+    $("#messageInput").disabled=false;$("#messageForm button[type=submit]").disabled=false;messages=[];$("#chatWelcome").hidden=true;$("#activeChat").hidden=false;$("#chatRecipient").textContent=recipient;$("#messages").innerHTML='<div class="history-loader" hidden>Loading older messages…</div><div class="empty">Loading messages…</div>'
+    await loadConversations();if(socket)socket.emit("conversation:join",id);await refreshSafetyNumber()
+    if(device){try{activeAesKey=await getConversationKey(id,recipient)}catch(error){console.error("[UChat] Legacy key unavailable:",error.message)}}
+    await loadOlderMessages(true)
+    await api("/api/conversations/"+id+"/read",{method:"POST",body:"{}"}).catch(()=>{})
+    loadConversations().catch(()=>{})
+}
+async function loadOlderMessages(initial=false){
+    const el=$("#messages");if(!el||historyLoading||!historyHasMore||!activeConversation)return
+    const conversationId=activeConversation,oldHeight=el.scrollHeight,oldTop=el.scrollTop
+    historyLoading=true
+    let loader=el.querySelector(".history-loader");if(!loader){loader=document.createElement("div");loader.className="history-loader";el.prepend(loader)}loader.hidden=false;loader.textContent=initial?"Loading messages…":"Loading older messages…"
+    try{
+        const jobs=[]
+        if(device){const query=new URLSearchParams({limit:"31"});if(legacyCursor){query.set("before",String(legacyCursor.created_at));query.set("beforeId",legacyCursor.id)}jobs.push(api("/api/conversations/"+conversationId+"/messages?"+query).then(async data=>{const page=data.messages.slice(0,30);legacyCursor=page.length?{created_at:page[0].created_at,id:page[0].id}:legacyCursor;legacyHasMore=!!data.hasMore;return Promise.all(page.map(async message=>({...message,body:await decryptMessage(message)})))}))}
+        jobs.push(window.UChatE2EE.loadAppMessages(conversationId,localCursor,30))
+        const results=await Promise.all(jobs)
+        if(conversationId!==activeConversation)return
+        const legacy=device?results[0]:[],local=device?results[1]:results[0]
+        for(const item of [...legacy,...local.messages])if(!messages.some(message=>(message.id||message.messageId)===(item.id||item.messageId)))messages.push({...item,id:item.id||item.messageId})
+        if(local.messages.length)localCursor=local.nextCursor
+        historyHasMore=!!(legacyHasMore||local.hasMore)
+        renderMessages()
+        if(initial)el.scrollTop=el.scrollHeight
+        else el.scrollTop=el.scrollHeight-oldHeight+oldTop
+    }catch(error){logError("history-load",error,{conversationId});if(initial)el.innerHTML='<div class="empty">Could not load messages. Reopen this conversation to retry.</div>'}
+    finally{historyLoading=false;const current=$("#messages .history-loader");if(current)current.hidden=true}
+}
 async function receiveMessage(message){if(!message.is_mine)api("/api/conversations/"+message.conversation_id+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"delivered"})}).catch(()=>{});loadConversations().catch(()=>{});if(message.conversation_id!==activeConversation)return;const body=await decryptMessage(message);if(!messages.some(item=>item.id===message.id)){messages.push({...message,body});renderMessages()}if(!message.is_mine)api("/api/conversations/"+activeConversation+"/receipts",{method:"POST",body:JSON.stringify({messageIds:[message.id],status:"read"})}).catch(()=>{})}
 function ensureActivityUI(){
     let button=$("#notificationButton"),panel=$("#notificationPanel")
@@ -218,6 +248,7 @@ document.addEventListener("keydown",event=>{if(event.key==="Escape")document.que
 $("#conversationList")?.addEventListener("click",async event=>{const button=event.target.closest("[data-conversation]");if(!button)return;const item=button.querySelector("strong").textContent;try{await openConversation(button.dataset.conversation,item,button.dataset.protocol)}catch(error){toast(error.message)}})
 function showGalleryImage(){const viewer=$("#imageViewer"),full=$("#imageViewerImage"),counter=$("#imageViewerCounter"),previous=$("#imageViewerPrevious"),next=$("#imageViewerNext"),item=activeGallery[activeGalleryIndex],status=$("#imageViewerUploadStatus"),action=$("#imageViewerUploadAction");if(!item||!viewer||!full)return;full.src=item.src;full.alt=item.alt||"Shared image";counter.textContent=(activeGalleryIndex+1)+" / "+activeGallery.length;previous.hidden=activeGallery.length<2;next.hidden=activeGallery.length<2;if(item.pendingTask){const task=item.pendingTask,progress=Math.round(task.progress||0),retry=task.status==="failed"||task.status==="cancelled",locked=task.status==="saving"||task.status==="cancelling";status.hidden=false;status.textContent=task.status==="saving"?"Saving":task.status==="cancelling"?"Cancelling":retry?(task.status==="failed"?"Failed":"Cancelled"):task.status==="sent"?"Sent":progress+"%";const ring=$("#imageViewerUploadRing");if(ring)ring.setAttribute("stroke-dashoffset",String(113.1-(113.1*progress/100)));action.hidden=task.status==="sent";action.disabled=locked;action.dataset.uploadAction=retry?"retry":"cancel";action.dataset.uploadId=task.id;action.innerHTML='<i class="fas '+(retry?"fa-rotate-right":"fa-xmark")+'"></i>'}else{status.hidden=true;action.hidden=true}if(!viewer.open)viewer.showModal()}
 function moveGallery(direction){if(!activeGallery.length)return;activeGalleryIndex=(activeGalleryIndex+direction+activeGallery.length)%activeGallery.length;showGalleryImage()}
+$("#messages")?.addEventListener("scroll",()=>{const el=$("#messages");if(el&&el.scrollTop<=70)loadOlderMessages().catch(error=>logError("history-scroll",error,{conversationId:activeConversation}))},{passive:true})
 $("#messages")?.addEventListener("click",event=>{const trigger=event.target.closest("[data-gallery-key]");if(!trigger)return;const gallery=galleryImages.get(trigger.dataset.galleryKey);if(!gallery?.length)return;activeGallery=gallery;activeGalleryIndex=Math.min(Number(trigger.dataset.galleryIndex)||0,gallery.length-1);showGalleryImage()})
 $("#imageViewer")?.addEventListener("click",event=>{if(event.target.closest("#imageViewerUploadAction")){const button=event.target.closest("#imageViewerUploadAction"),task=pendingUploads.find(item=>item.id===button.dataset.uploadId);if(task){if(button.dataset.uploadAction==="cancel")cancelPendingUpload(task.id);else{task.cancelled=false;task.status="queued";task.progress=0;task.error=null;uploadQueue.push(task);runUploadQueue()}showGalleryImage()}return}if(event.target===event.currentTarget||event.target.closest("[data-close-image-viewer]"))event.currentTarget.close();else if(event.target.closest("#imageViewerPrevious"))moveGallery(-1);else if(event.target.closest("#imageViewerNext"))moveGallery(1)})
 $("#imageViewer")?.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"){event.preventDefault();moveGallery(-1)}else if(event.key==="ArrowRight"){event.preventDefault();moveGallery(1)}})
