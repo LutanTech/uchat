@@ -6,7 +6,7 @@ const $=selector=>document.querySelector(selector)
 const dialog=$("#authDialog"),authForm=$("#authForm"),postForm=$("#postForm"),postsEl=$("#posts")
 let mode="login",currentUser=null,socket=null,signalClient=null,signalRelay=null,signalClose=null,activeConversation=null,activeRecipient=null,activeRecipientProtocolId=null,device=null,activeAesKey=null,messages=[],conversationPeers=new Map(),identityTrusted=false,typingTimer=null,typingIndicatorTimer=null,typingActive=false,typingVisible=false
 const encoder=new TextEncoder(),decoder=new TextDecoder()
-let selectedFiles=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0,joinedConversation=null,typingPending=false,incomingRenderTimer=null
+let selectedFiles=[],pendingUploads=[],uploadQueue=[],activeUpload=null,uploadQueueRunning=false,activeGallery=[],activeGalleryIndex=0,historyLoading=false,historyHasMore=true,legacyCursor=null,localCursor=null,historyConversation=null,legacyHasMore=false,historyRequestId=0,joinedConversation=null,typingPending=false,incomingRenderTimer=null,cropQueue=[],cropActive=null,cropDrag=null,cropObjectUrl=null
 const galleryImages=new Map()
 const imageTypes=new Set(["image/jpeg","image/png","image/webp","image/gif","image/avif","image/bmp"])
 const videoTypes=new Set(["video/mp4","video/webm","video/ogg"])
@@ -281,13 +281,21 @@ const attachmentMenu=$("#attachmentMenu"),attachmentButton=$("#attachImage"),att
 attachmentButton?.addEventListener("click",()=>{if(!attachmentMenu)return;attachmentMenu.hidden=!attachmentMenu.hidden;attachmentButton.setAttribute("aria-expanded",String(!attachmentMenu.hidden))});
 document.addEventListener("click",event=>{if(!event.target.closest(".attachment-picker")){if(attachmentMenu)attachmentMenu.hidden=true;attachmentButton?.setAttribute("aria-expanded","false")}const choice=event.target.closest("[data-attach-kind]");if(!choice)return;const accepts={pictures:"image/*",documents:".pdf,.doc,.docx,.odt,.rtf,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.xml",audio:"audio/*",videos:"video/*",files:""};if(attachmentInput){attachmentInput.accept=accepts[choice.dataset.attachKind]||"*/*";attachmentInput.click()}if(attachmentMenu)attachmentMenu.hidden=true;attachmentButton?.setAttribute("aria-expanded","false")});
 attachmentInput?.addEventListener("change",()=>{
-    for(const file of [...($("#imageInput").files||[])]){
-        if(file.size>20*1024*1024){toast(file.name+" exceeds 20 MB.");continue}
-        selectedFiles.push({file,url:isImageAttachment({type:fileMime(file)})?URL.createObjectURL(file):null})
-    }
-    $("#imageInput").value=""
-    renderSelectedFiles()
+    const files=[...($("#imageInput").files||[])];$("#imageInput").value=""
+    for(const file of files){if(file.size>20*1024*1024){toast(file.name+" exceeds 20 MB.");continue}if(isImageAttachment({type:fileMime(file)}))cropQueue.push(file);else selectedFiles.push({file,url:null})}
+    renderSelectedFiles();processCropQueue()
 })
+const cropDialog=$("#imageCropDialog"),cropImage=$("#imageCropImage"),cropStage=$("#imageCropStage"),cropSelection=$("#imageCropSelection")
+function updateCropSelection(){if(!cropSelection||!cropRect)return;Object.assign(cropSelection.style,{left:cropRect.x+"px",top:cropRect.y+"px",width:cropRect.w+"px",height:cropRect.h+"px"})}
+async function processCropQueue(){if(cropActive||!cropQueue.length||!cropDialog)return;const file=cropQueue.shift();try{const bitmap=await createImageBitmap(file,{imageOrientation:"from-image"});cropObjectUrl=URL.createObjectURL(file);cropActive={file,bitmap};cropImage.src=cropObjectUrl;cropImage.onload=()=>{const bounds=cropImage.getBoundingClientRect();cropRect={x:0,y:0,w:bounds.width,h:bounds.height};updateCropSelection();cropDialog.showModal()}}catch(error){selectedFiles.push({file,url:URL.createObjectURL(file)});renderSelectedFiles();processCropQueue()}}
+async function finishCrop(useOriginal=false){if(!cropActive)return;const {file,bitmap}=cropActive;let output=file;if(!useOriginal&&cropRect){const bounds=cropImage.getBoundingClientRect(),sx=Math.max(0,Math.round(cropRect.x*bitmap.width/bounds.width)),sy=Math.max(0,Math.round(cropRect.y*bitmap.height/bounds.height)),sw=Math.max(1,Math.min(bitmap.width-sx,Math.round(cropRect.w*bitmap.width/bounds.width))),sh=Math.max(1,Math.min(bitmap.height-sy,Math.round(cropRect.h*bitmap.height/bounds.height))),canvas=document.createElement("canvas");canvas.width=sw;canvas.height=sh;canvas.getContext("2d").drawImage(bitmap,sx,sy,sw,sh,0,0,sw,sh);output=await new Promise(resolve=>canvas.toBlob(blob=>resolve(blob?new File([blob],file.name,{type:file.type||"image/png",lastModified:file.lastModified}):file),file.type||"image/png",file.type==="image/jpeg"?0.92:undefined))}selectedFiles.push({file:output,url:URL.createObjectURL(output)});bitmap.close?.();cropActive=null;if(cropObjectUrl)URL.revokeObjectURL(cropObjectUrl);cropObjectUrl=null;cropDialog.close();renderSelectedFiles();processCropQueue()}
+cropStage?.addEventListener("pointerdown",event=>{if(!cropActive)return;const bounds=cropImage.getBoundingClientRect(),x=Math.max(0,Math.min(bounds.width,event.clientX-bounds.left)),y=Math.max(0,Math.min(bounds.height,event.clientY-bounds.top));cropDrag={x,y};cropRect={x,y,w:1,h:1};cropStage.setPointerCapture(event.pointerId);updateCropSelection()})
+cropStage?.addEventListener("pointermove",event=>{if(!cropDrag)return;const bounds=cropImage.getBoundingClientRect(),x=Math.max(0,Math.min(bounds.width,event.clientX-bounds.left)),y=Math.max(0,Math.min(bounds.height,event.clientY-bounds.top));cropRect={x:Math.min(x,cropDrag.x),y:Math.min(y,cropDrag.y),w:Math.max(1,Math.abs(x-cropDrag.x)),h:Math.max(1,Math.abs(y-cropDrag.y))};updateCropSelection()})
+cropStage?.addEventListener("pointerup",()=>{cropDrag=null})
+cropStage?.addEventListener("pointercancel",()=>{cropDrag=null})
+$("#imageCropApply")?.addEventListener("click",()=>finishCrop(false))
+$("#imageCropOriginal")?.addEventListener("click",()=>finishCrop(true))
+$("#imageCropCancel")?.addEventListener("click",()=>{if(cropActive?.bitmap)cropActive.bitmap.close?.();cropActive=null;if(cropObjectUrl)URL.revokeObjectURL(cropObjectUrl);cropObjectUrl=null;cropDialog.close();processCropQueue()})
 $("#imagePreview")?.addEventListener("click",event=>{
     const remove=event.target.closest("[data-remove-selected-image]")
     if(!remove)return
