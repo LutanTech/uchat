@@ -1,6 +1,6 @@
 # UChat privacy reset
 
-This reset is destructive. It removes every account, session, conversation, message, block, encryption identity, prekey, and attachment reference stored by this installation. Existing users must register again.
+This reset is destructive and applies to your local development installation. It removes every account, session, conversation, message, post, reply, block, encryption identity, prekey, and attachment reference in the selected local database. Existing users must register again. UChat has not been deployed to cPanel.
 
 ## Before resetting
 
@@ -23,15 +23,7 @@ if (Test-Path ".\uploads") {
 
 If you use a `.env` file with a DATABASE value, set that path in the PowerShell variable before running the commands, or delete the configured file manually.
 
-## cPanel reset
-
-1. Stop the Node.js application in cPanel.
-2. Open the repository folder in File Manager.
-3. Delete `uchat.db`, `uchat.db-wal`, and `uchat.db-shm`. If the application has a `DATABASE` environment variable, delete the configured database file and its WAL and SHM sidecar files instead.
-4. Open the private `uploads` folder and delete its contents, keeping `.htaccess`.
-5. Start the Node.js application. Startup creates a fresh SQLite database using the new schema.
-
-## Browser reset
+## Browser reset (local development)
 
 After the server is running, clear site data for the UChat origin on each test browser. This clears old IndexedDB encryption stores and local settings that belong to the deleted accounts. Do this only when you accept losing access to the old local encryption keys.
 
