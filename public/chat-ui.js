@@ -117,27 +117,12 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  const resizeInput = () => {
-    if (!messageInput) return;
-    const computed = getComputedStyle(messageInput);
-    const lineHeight = parseFloat(computed.lineHeight) || 19;
-    const padding = (parseFloat(computed.paddingTop) || 0) + (parseFloat(computed.paddingBottom) || 0);
-    messageInput.rows = Math.max(1, Math.min(6, Math.ceil((messageInput.scrollHeight - padding) / lineHeight)));
-  };
-
-  messageInput?.addEventListener("input", resizeInput);
   messageInput?.addEventListener("keydown", (e) => {
     const enterSends = enterSendCheckbox ? enterSendCheckbox.checked : true;
     if (enterSends && e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       messageForm?.requestSubmit();
     }
-  });
-
-  messageForm?.addEventListener("submit", () => {
-    setTimeout(() => {
-      if (messageInput) messageInput.rows = 1;
-    }, 0);
   });
 
   const savedEnter = localStorage.getItem("uchat_enter_send");
