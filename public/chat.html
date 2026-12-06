@@ -134,7 +134,7 @@
             <div id="imagePreview" class="image-preview" hidden><div id="imagePreviewList" class="image-preview-list"></div></div>
             <div class="composer-box">
               <input id="imageInput" type="file" multiple hidden>
-              <button id="attachImage" class="attach-btn" type="button" aria-label="Attach file" title="Attach file"><i class="fas fa-paperclip"></i></button>
+              <div class="attachment-picker"><button id="attachImage" class="attach-btn" type="button" aria-label="Attach file" title="Attach file" aria-expanded="false" aria-controls="attachmentMenu"><i class="fas fa-paperclip"></i></button><div id="attachmentMenu" class="attachment-menu" hidden><button type="button" data-attach-kind="pictures"><i class="fas fa-images"></i><span>Pictures</span></button><button type="button" data-attach-kind="documents"><i class="fas fa-file-lines"></i><span>Documents</span></button><button type="button" data-attach-kind="audio"><i class="fas fa-music"></i><span>Audio</span></button><button type="button" data-attach-kind="videos"><i class="fas fa-video"></i><span>Videos</span></button><button type="button" data-attach-kind="files"><i class="fas fa-folder"></i><span>Other files</span></button></div></div>
               <textarea id="messageInput" rows="1" maxlength="12000" placeholder="Type a message…"></textarea>
               <button class="send-btn" type="submit" aria-label="Send message"><i class="fas fa-paper-plane"></i></button>
             </div>
