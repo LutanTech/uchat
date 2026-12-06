@@ -121,11 +121,13 @@
                 <span class="session-sub"><i class="fas fa-lock"></i><span>Encrypted session</span></span>
               </div>
             </div>
+            <button type="button" id="terminalModeButton" class="button quiet icon-btn" title="Live terminal mode" aria-label="Live terminal mode" aria-pressed="false"><i class="fas fa-terminal"></i></button>
             <button type="button" id="openSessionInfo" class="button quiet icon-btn" title="Session Info" aria-label="Session Info">
               <i class="fas fa-ellipsis-h"></i>
             </button>
           </header>
 
+          <section id="liveTerminal" class="live-terminal" hidden aria-label="Live terminal"><div class="terminal-head"><span>LIVE SESSION</span><span>NOT SAVED</span></div><div id="terminalLines" class="terminal-lines" aria-live="polite"></div><p class="terminal-note">Text appears live to the other participant. Nothing becomes a message.</p></section>
           <div id="messages" class="messages">
             <div class="empty">Loading messages…</div>
           </div>
