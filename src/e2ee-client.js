@@ -213,8 +213,10 @@ class UChatRelay{
             }finally{this.inFlight.delete(envelope.id)}
         }
         const onSocketEnvelope=envelope=>{deliver(envelope).catch(error=>console.error("[UChat E2EE] Envelope processing failed:",error))}
+        let interval=null
+        const stopPolling=()=>{if(interval!==null){clearInterval(interval);interval=null}}
         const poll=async()=>{
-            if(!subscription.active)return
+            if(!subscription.active||this.socket?.connected)return
             try{
                 const {envelopes}=await this.request("/e2ee/envelopes?deviceId="+deviceId)
                 this.setState("connected")
@@ -224,18 +226,21 @@ class UChatRelay{
                 console.error("[UChat E2EE] Relay polling failed:",error.message)
             }
         }
+        const startPolling=()=>{if(!subscription.active||this.socket?.connected||interval!==null)return;poll();interval=setInterval(poll,1000)}
+        const onConnect=()=>{stopPolling();this.setState("connected");poll().catch(()=>{})}
+        const onDisconnect=()=>{this.setState("reconnecting","closed");startPolling()}
         this.socket?.on("e2ee:envelope",onSocketEnvelope)
-        this.socket?.on("connect",this.socketConnect)
-        this.socket?.on("disconnect",this.socketDisconnect)
+        this.socket?.on("connect",onConnect)
+        this.socket?.on("disconnect",onDisconnect)
         this.setState(this.socket?.connected?"connected":"connecting")
-        poll()
-        const interval=setInterval(poll,5000)
+        if(this.socket?.connected)poll()
+        else startPolling()
         const unsubscribe=()=>{
             subscription.active=false
-            clearInterval(interval)
+            stopPolling()
             this.socket?.off("e2ee:envelope",onSocketEnvelope)
-            this.socket?.off("connect",this.socketConnect)
-            this.socket?.off("disconnect",this.socketDisconnect)
+            this.socket?.off("connect",onConnect)
+            this.socket?.off("disconnect",onDisconnect)
             this.subscriptions.delete(subscription)
             if(!this.subscriptions.size)this.setState("stopped")
         }
