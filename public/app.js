@@ -177,11 +177,15 @@ function renderMessages(){
             if(group.length>1){
                 const key="gallery-"+(++galleryId),visible=group.slice(0,4)
                 html.push('<article class="message image-message-group '+(message.is_mine?"mine":"")+'"><div class="image-grid" data-gallery-key="'+key+'">'+visible.map((item,index)=>'<button type="button" class="image-grid-item" data-gallery-key="'+key+'" data-gallery-index="'+index+'" aria-label="Open image '+(index+1)+'"><img src="'+(decryptedImageSources.get(String(item.id||item.messageId))||DEFAULT_IMAGE_SRC)+'" class="gallery-thumb" data-image-message="'+escapeHTML(item.id||item.messageId)+'" alt="'+escapeHTML(item.attachment.name||"Shared image")+'">'+(index===3&&group.length>4?'<span class="image-grid-more">+'+(group.length-4)+'</span>':"")+'</button>').join("")+'</div><time>'+new Date((group[group.length-1].created_at||Math.floor(Date.now()/1000))*1000).toLocaleString()+'</time></article>')
-                decryptJobs.push(Promise.all(group.map(item=>getDecryptedImageSource(item))).then(sources=>{
-                    galleryImages.set(key,sources.map((src,index)=>({src,alt:group[index].attachment.name||"Shared image"})))
+                const galleryItems=group.map(item=>({src:decryptedImageSources.get(String(item.id||item.messageId))||DEFAULT_IMAGE_SRC,alt:item.attachment.name||"Shared image"}))
+                galleryImages.set(key,galleryItems)
+                group.forEach((item,index)=>decryptJobs.push(getDecryptedImageSource(item).then(src=>{
+                    galleryItems[index].src=src
                     const grid=el.querySelector('[data-gallery-key="'+key+'"]')
-                    if(grid)grid.querySelectorAll(".gallery-thumb").forEach((image,index)=>{image.src=sources[index]})
-                }).catch(error=>logError("image-decrypt",error,{messageIds:group.map(item=>item.id||item.messageId)})))
+                    const image=grid?.querySelector('[data-image-message="'+CSS.escape(String(item.id||item.messageId))+'"]')
+                    if(image&&image.isConnected){image.dataset.fallback="";image.src=src}
+                    if(activeGallery.length&&activeGalleryIndex===index&&activeGallery[0]?.galleryKey===key)showGalleryImage()
+                }).catch(error=>logError("image-decrypt",error,{messageId:item.id||item.messageId}))))
                 i=j
                 continue
             }
