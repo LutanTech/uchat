@@ -213,10 +213,11 @@ class UChatRelay{
             }finally{this.inFlight.delete(envelope.id)}
         }
         const onSocketEnvelope=envelope=>{deliver(envelope).catch(error=>console.error("[UChat E2EE] Envelope processing failed:",error))}
-        let interval=null
+        let interval=null,polling=false
         const stopPolling=()=>{if(interval!==null){clearInterval(interval);interval=null}}
         const poll=async()=>{
-            if(!subscription.active||this.socket?.connected)return
+            if(!subscription.active||this.socket?.connected||polling)return
+            polling=true
             try{
                 const {envelopes}=await this.request("/e2ee/envelopes?deviceId="+deviceId)
                 this.setState("connected")
@@ -224,7 +225,7 @@ class UChatRelay{
             }catch(error){
                 this.setState("reconnecting","error")
                 console.error("[UChat E2EE] Relay polling failed:",error.message)
-            }
+            }finally{polling=false}
         }
         const startPolling=()=>{if(!subscription.active||this.socket?.connected||interval!==null)return;poll();interval=setInterval(poll,1000)}
         const onConnect=()=>{stopPolling();this.setState("connected");poll().catch(()=>{})}
