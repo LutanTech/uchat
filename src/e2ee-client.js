@@ -215,8 +215,8 @@ class UChatRelay{
         const onSocketEnvelope=envelope=>{deliver(envelope).catch(error=>console.error("[UChat E2EE] Envelope processing failed:",error))}
         let interval=null,polling=false
         const stopPolling=()=>{if(interval!==null){clearInterval(interval);interval=null}}
-        const poll=async()=>{
-            if(!subscription.active||this.socket?.connected||polling)return
+        const poll=async(force=false)=>{
+            if(!subscription.active||this.socket?.connected&&!force||polling)return
             polling=true
             try{
                 const {envelopes}=await this.request("/e2ee/envelopes?deviceId="+deviceId)
@@ -228,13 +228,13 @@ class UChatRelay{
             }finally{polling=false}
         }
         const startPolling=()=>{if(!subscription.active||this.socket?.connected||interval!==null)return;poll();interval=setInterval(poll,1000)}
-        const onConnect=()=>{stopPolling();this.setState("connected");poll().catch(()=>{})}
+        const onConnect=()=>{stopPolling();this.setState("connected");poll(true).catch(()=>{})}
         const onDisconnect=()=>{this.setState("reconnecting","closed");startPolling()}
         this.socket?.on("e2ee:envelope",onSocketEnvelope)
         this.socket?.on("connect",onConnect)
         this.socket?.on("disconnect",onDisconnect)
         this.setState(this.socket?.connected?"connected":"connecting")
-        if(this.socket?.connected)poll()
+        if(this.socket?.connected)poll(true)
         else startPolling()
         const unsubscribe=()=>{
             subscription.active=false
