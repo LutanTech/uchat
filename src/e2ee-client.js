@@ -90,7 +90,7 @@ class UChatRelay{
         for(const listener of this.listeners)listener(this.relayConnectionState)
     }
     async request(path,options={}){
-        const response=await fetch("/api"+path,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options})
+        const response=await fetch("/api"+path,{credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})},...options,signal:options.signal||AbortSignal.timeout(30000)})
         const data=await response.json().catch(()=>({}))
         if(!response.ok)throw new Error(data.error||"The encryption relay request failed.")
         return data
@@ -168,7 +168,7 @@ class UChatRelay{
             xhr.addEventListener("error",()=>{cleanup();reject(new Error("The encrypted image upload failed. Check your connection and try again."))})
             xhr.addEventListener("timeout",()=>{cleanup();reject(new Error("The encrypted image upload timed out."))})
             xhr.addEventListener("abort",()=>{cleanup();reject(new Error("The image upload was cancelled."))})
-            xhr.timeout=180000
+            xhr.timeout=30000
             xhr.send(bytes)
         })
     }
@@ -186,7 +186,7 @@ class UChatRelay{
             xhr.addEventListener("error",()=>{cleanup();reject(new Error("The image upload failed. Check your connection and try again."))})
             xhr.addEventListener("timeout",()=>{cleanup();reject(new Error("The image upload timed out."))})
             xhr.addEventListener("abort",()=>{cleanup();reject(new Error("The image upload was cancelled."))})
-            xhr.timeout=180000
+            xhr.timeout=30000
             xhr.send(JSON.stringify(body))
         })
     }
