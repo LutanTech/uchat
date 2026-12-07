@@ -28,8 +28,38 @@ function applyDecryptedImageSource(id,src){document.querySelectorAll('[data-imag
 function getDecryptedImageSource(message){const id=String(message.id||message.messageId);if(decryptedImageSources.has(id)){const src=decryptedImageSources.get(id);applyDecryptedImageSource(id,src);return Promise.resolve(src)}if(decryptedImageJobs.has(id))return decryptedImageJobs.get(id);const conversationId=activeConversation;const job=decryptAttachment(message.attachment,conversationId).then(blob=>{const src=URL.createObjectURL(blob);decryptedImageSources.set(id,src);decryptedImageJobs.delete(id);applyDecryptedImageSource(id,src);return src}).catch(error=>{decryptedImageJobs.delete(id);throw error});decryptedImageJobs.set(id,job);return job}
 function safeDownloadName(name){return String(name||"download").replace(/[\\/<>:"|?*\x00-\x1f]/g,"_").slice(0,255)||"download"}
 function downloadBlob(blob,name){const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=safeDownloadName(name);document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
-async function openAttachment(attachment,conversationId){const blob=await decryptAttachment(attachment,conversationId),bytes=new Uint8Array(await blob.slice(0,4).arrayBuffer());let type=String(attachment.type||blob.type||"application/octet-stream").toLowerCase(),name=safeDownloadName(attachment.name);if(type==="audio/mp3")type="audio/mpeg";const mp3=type==="audio/mpeg"||type==="application/octet-stream"&&((bytes[0]===0x49&&bytes[1]===0x44&&bytes[2]===0x33)||(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0));if(mp3){type="audio/mpeg";if(!/\.mp3$/i.test(name))name+=".mp3"}const previewable=isImageAttachment(attachment)||type==="application/pdf"||videoTypes.has(type)||audioTypes.has(type)||textTypes.has(type);if(!previewable){downloadBlob(blob,name);return}const previewBlob=type===blob.type?blob:new Blob([blob],{type});const url=URL.createObjectURL(previewBlob);if(activeAttachmentUrl)URL.revokeObjectURL(activeAttachmentUrl);activeAttachmentUrl=url;const viewer=$("#attachmentViewer"),content=$("#attachmentViewerContent"),title=$("#attachmentViewerTitle"),download=$("#attachmentViewerDownload");content.replaceChildren();title.textContent=name;download.href=url;download.download=name;let node;if(isImageAttachment(attachment)){node=document.createElement("img");node.alt=name;node.src=url}else if(type==="application/pdf"){node=document.createElement("iframe");node.src=url;node.title=name;node.setAttribute("sandbox","allow-same-origin")}else if(videoTypes.has(type)){node=document.createElement("video");node.src=url;node.controls=true;node.playsInline=true}else if(audioTypes.has(type)){node=document.createElement("audio");node.src=url;node.controls=true;node.preload="metadata";node.controls=true}else{node=document.createElement("pre");node.textContent=await blob.text()}node.className="attachment-preview-content";content.append(node);if(!viewer.open)viewer.showModal()}
-$("#attachmentViewer")?.addEventListener("close",()=>{if(activeAttachmentUrl)URL.revokeObjectURL(activeAttachmentUrl);activeAttachmentUrl=null;$("#attachmentViewerContent")?.replaceChildren()})
+let attachmentPreviewRequest=0
+async function openAttachment(attachment,conversationId){
+    const request=++attachmentPreviewRequest,viewer=$("#attachmentViewer"),content=$("#attachmentViewerContent"),title=$("#attachmentViewerTitle"),download=$("#attachmentViewerDownload")
+    if(activeAttachmentUrl){URL.revokeObjectURL(activeAttachmentUrl);activeAttachmentUrl=null}
+    content.replaceChildren()
+    title.textContent=safeDownloadName(attachment.name)
+    download.removeAttribute("href")
+    const loading=document.createElement("div");loading.className="attachment-preview-loading";loading.textContent="Decrypting preview…";content.append(loading)
+    if(!viewer.open)viewer.showModal()
+    const blob=await decryptAttachment(attachment,conversationId)
+    if(request!==attachmentPreviewRequest||!viewer.open)return
+    const bytes=new Uint8Array(await blob.slice(0,4).arrayBuffer())
+    let type=String(attachment.type||blob.type||"application/octet-stream").toLowerCase(),name=safeDownloadName(attachment.name)
+    if(type==="audio/mp3")type="audio/mpeg"
+    const mp3=type==="audio/mpeg"||type==="application/octet-stream"&&((bytes[0]===0x49&&bytes[1]===0x44&&bytes[2]===0x33)||(bytes[0]===0xff&&(bytes[1]&0xe0)===0xe0))
+    if(mp3){type="audio/mpeg";if(!/\\.mp3$/i.test(name))name+=".mp3"}
+    const previewable=isImageAttachment(attachment)||type==="application/pdf"||videoTypes.has(type)||audioTypes.has(type)||textTypes.has(type)
+    if(!previewable){if(request===attachmentPreviewRequest)downloadBlob(blob,name);return}
+    const previewBlob=type===blob.type?blob:new Blob([blob],{type}),url=URL.createObjectURL(previewBlob)
+    if(request!==attachmentPreviewRequest||!viewer.open){URL.revokeObjectURL(url);return}
+    activeAttachmentUrl=url;content.replaceChildren();title.textContent=name;download.href=url;download.download=name
+    let node
+    if(isImageAttachment(attachment)){node=document.createElement("img");node.alt=name;node.src=url}
+    else if(type==="application/pdf"){node=document.createElement("iframe");node.src=url;node.title=name;node.setAttribute("sandbox","allow-same-origin")}
+    else if(videoTypes.has(type)){node=document.createElement("video");node.src=url;node.controls=true;node.playsInline=true;node.preload="auto"}
+    else if(audioTypes.has(type)){node=document.createElement("audio");node.src=url;node.controls=true;node.preload="auto";node.autoplay=true}
+    else{node=document.createElement("pre");node.textContent=await blob.text()}
+    if(request!==attachmentPreviewRequest||!viewer.open){URL.revokeObjectURL(url);return}
+    node.className="attachment-preview-content";content.append(node)
+    if(node instanceof HTMLMediaElement){node.load();if(audioTypes.has(type))node.play().catch(()=>{})}
+}
+$("#attachmentViewer")?.addEventListener("close",()=>{attachmentPreviewRequest++;if(activeAttachmentUrl)URL.revokeObjectURL(activeAttachmentUrl);activeAttachmentUrl=null;$("#attachmentViewerContent")?.replaceChildren()})
 $("#attachmentViewer")?.addEventListener("click",event=>{if(event.target===event.currentTarget||event.target.closest("[data-close-attachment-viewer]"))event.currentTarget.close()})
 const b64=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer)))
 const unb64=value=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
