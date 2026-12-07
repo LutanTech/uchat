@@ -19,7 +19,7 @@
     "express-rate-limit": "^8.1.0",
     "helmet": "^8.1.0",
     "socket.io": "^4.8.1",
-    "sqlite3": "^6.0.1",
+    "sqlite3": "5.1.7",
     "@open-e2ee/signal-protocol-sdk": "15.0.0",
     "idb": "^8.0.3",
     "esbuild": "0.28.2",
