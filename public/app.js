@@ -404,11 +404,11 @@ $("#messageForm")?.addEventListener("submit",async event=>{
     try{
         const result=await signalClient.send(activeRecipientProtocolId,payload)
         input.value=""
-        const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:payload,receivedAt:Date.now(),is_mine:true})
+        const saved=await window.UChatE2EE.saveAppMessage({messageId:result.messageId,conversationId:activeConversation,senderId:currentUser.protocolId,content:payload,receivedAt:payload.sentAt,is_mine:true})
         if(!messages.some(item=>item.id===saved.messageId))messages.push({...saved,id:saved.messageId})
         renderMessages()
-        await refreshSafetyNumber()
-        await loadConversations()
+        refreshSafetyNumber().catch(error=>logError("safety-refresh",error))
+        loadConversations().catch(error=>logError("conversation-refresh",error))
     }catch(error){logError("send-failed",error,{conversationId:activeConversation});toast("Message not sent: "+error.message)}
     finally{button.disabled=false}
 })
